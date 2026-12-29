@@ -209,6 +209,9 @@ impl Session {
             let from = path.len().saturating_sub(MAX_PATH);
             let path: Vec<Value> = path[from..].iter().map(|&i| row(t.nodes[i].depth, &t.nodes[i].config, &t.prog)).collect();
             v["k"] = t.level().into();
+            if !matches!(node.kind, Kind::Live | Kind::Expanded) {
+                v["number"] = json!(crate::numbers::computed(&t.prog, &t.nodes[0].config, &node.config));
+            }
             v["tree"] = json!({
                 "selected": self.selected,
                 "selected_kind": kind_str(node.kind),
@@ -228,8 +231,18 @@ impl Session {
             Status::Error => "error",
         }
         .into();
+        if m.status() != Status::Running {
+            let start = m.history.first().unwrap_or(&m.config);
+            v["number"] = json!(crate::numbers::computed(&m.prog, start, &m.config));
+        }
         v
     }
+}
+
+/// Decimal → `<n>` (tema 2): `{"code"}` o `{"error"}`.
+#[wasm_bindgen]
+pub fn to_code(dec: &str) -> String {
+    fa_json(crate::numbers::encode(dec).map(|code| json!({ "code": code })))
 }
 
 // ── Mode lot (tema 4) ──

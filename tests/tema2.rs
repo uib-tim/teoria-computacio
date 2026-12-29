@@ -143,3 +143,21 @@ fn input_cannot_contain_blank() {
     let prog = turing::load(&example("perdos")).unwrap();
     assert!(Machine::new(prog, &["1#1"]).is_err());
 }
+
+#[test]
+fn computed_function_successor() {
+    // successor computa f(x) = x + 1: (1, <x>, 1, 0) ⊢* (nF, <x+1>, 1, 1).
+    use turing::numbers::{computed, encode};
+    let p = turing::load(&std::fs::read_to_string("www/examples/successor.tc").unwrap()).unwrap();
+    for x in [0u32, 1, 6, 7, 54, 1023] {
+        let w = encode(&x.to_string()).unwrap();
+        let mut m = Machine::new(p.clone(), &[&w]).unwrap();
+        m.run(100_000);
+        assert_eq!(computed(&p, &m.history[0], &m.config).unwrap(), format!("f({x}) = {}", x + 1));
+    }
+    // Sense aparcar el punter no és la configuració (nF, <y>, 1, 1).
+    let p = turing::load("programa p(ent)\n dreta(ent)\n escriure(accepta,1)\nfi").unwrap();
+    let mut m = Machine::new(p.clone(), &["1"]).unwrap();
+    m.run(100);
+    assert!(computed(&p, &m.history[0], &m.config).unwrap().contains("no és aparcat (i = 2)"));
+}

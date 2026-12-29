@@ -114,6 +114,8 @@
   .input-row label { font: 600 .8rem var(--mono); min-width: 56px; }
   .input-row input { flex: 1; }
   .vec-type { font-size: .7rem; color: var(--dim); min-width: 44px; }
+  .dec-btn { padding: 2px 7px; font: .7rem var(--mono); color: var(--dim); }
+  .number { margin-left: 12px; font: .8rem var(--mono); color: var(--text); }
 
   /* ── Vectors ── */
   .tapes-area { overflow-y: auto; padding: 4px 14px 8px; display: flex; flex-direction: column; gap: 6px; }
@@ -253,6 +255,7 @@
       <div class="accept-row">
         <label>accepta =</label>
         <span class="accept-val" id="accept-val">0</span>
+        <span class="number" id="number" title="Aplicació computada (tema 2): f(x) = y si (1, &lt;x&gt;, 1, 0) ⊢* (nF, &lt;y&gt;, 1, 1)"></span>
       </div>
     </div>
 
@@ -356,7 +359,7 @@
 </footer>
 
 <script type="module">
-import init, { Session, fa_parse, fa_op, fa_from_regex, fa_to_regex, fa_trace, fa_to_program, batch } from './pkg/turing.js';
+import init, { Session, fa_parse, fa_op, fa_from_regex, fa_to_regex, fa_trace, fa_to_program, batch, to_code } from './pkg/turing.js';
 
 const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor', 'copiar_i_doblar', 'rec_finits_estats',
   'generar_paraula', 'rec_unio', 'rec_anbn', 'rec_w2wt', 'recExpressio', 'rec_L'];
@@ -472,7 +475,19 @@ function renderInputs() {
       inp.addEventListener('input', resetRun);
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') doStep(); });
     }
-    r.append(lab, inp, el('span', 'vec-type', kind));
+    r.append(lab, inp);
+    if (!local) {
+      const dec = el('button', 'dec-btn', 'dec → <n>');
+      dec.title = 'Interpreta el contingut com un nombre decimal i el substitueix pel seu codi <n> (bit menys significatiu primer)';
+      dec.onclick = () => {
+        const c = JSON.parse(to_code(inp.value));
+        $('parse-error').textContent = c.error ?? '';
+        $('parse-error').style.display = c.error ? '' : 'none';
+        if (!c.error) { inp.value = c.code; resetRun(); }
+      };
+      r.append(dec);
+    }
+    r.append(el('span', 'vec-type', kind));
     area.append(r);
   };
   info.inputs.forEach(n => row(n, false));
@@ -538,11 +553,13 @@ function render() {
       if (info.stack) area.append(stackRow(info.stack, []));
     } else area.append(el('div', 'help', 'Sense estat.'));
     $('accept-val').textContent = '0';
+    $('number').textContent = '';
     $('step-counter').textContent = '';
   } else {
     state.tapes.forEach(t => area.append(tapeRow(t)));
     if (state.stack) area.append(stackRow(info.stack, state.stack));
     $('accept-val').textContent = state.accept;
+    $('number').textContent = state.number ?? '';
     $('step-counter').textContent = `pas ${state.k}`;
   }
   $('tree-panel').style.display = info?.nondet ? '' : 'none';

@@ -22,6 +22,8 @@ src/
   nondet.rs         execució indeterminista (arbre de fils)
   automata.rs       AFD/AFN: format de text, simulació, construccions
   regex.rs          expressions regulars ↔ autòmats
+  numbers.rs        codis <n> i aplicació computada (tema 2)
+  batch.rs          mode lot: execucions massives i t(n) (tema 4)
   wasm.rs           API wasm-bindgen (`Session`); compila també en natiu i es prova amb cargo test
 tests/              tests d'integració amb els exemples dels apunts
 www/
@@ -157,6 +159,10 @@ línia de `Sj` (o el `framificar` si `Sj` és buit). `amb` → salta al `framifi
 `<n>` = binari de `n` amb el bit menys significatiu primer (`<54> = 011011`, `<0> = λ`).
 A cada camp d'entrada, opció «decimal → <n>»; en aturar-se, mostra també el valor decimal del
 primer vector (aplicació computada: ha d'acabar a `(nF, <y>, 1, ..., 1)`; avisa si el punter no és aparcat).
+- Implementat a `src/numbers.rs` (precisió arbitrària). El botó «dec → <n>» substitueix el contingut
+  del camp pel seu codi. En aturar-se, si totes les entrades i el primer vector són paraules sobre
+  {0, 1}, es mostra `f(x1, ..., xh) = y`, o per què f no hi està definida (no accepta, o el punter
+  del primer vector no és a la casella 1). Els zeros a la dreta no compten (`011011000` = <54>).
 
 ## Autòmats finits (temes 5–9)
 
@@ -194,6 +200,13 @@ q0 b -> q1 q2           -- més d'un destí ⇒ AFN; transició absent ⇒ estat
 Mode «lot»: executa el programa sobre una llista d'entrades o sobre totes les paraules de Σ*
 fins a longitud `n`. Taula (entrada, |w|, passos, resultat) i gràfic SVG del màxim de passos per
 longitud (t(n) del pitjor cas).
+- Implementat a `src/batch.rs` (botó «Mode lot» al peu). Segueix la definició del tema 4: el temps
+  d'una entrada és la derivació més llarga entre **tots** els fils (s'explora per nivells, sense
+  aturar-se quan un fil accepta); si algun fil no s'atura abans del límit, el temps és ∞ (—).
+  En un programa determinista és el nombre de passos ⊢. El límit de passos del peu és, aquí, el
+  de configuracions per entrada. Amb diversos vectors d'entrada, Σ* genera les tuples amb
+  longitud total ≤ n i |w| és la suma. Com a molt 10 000 entrades per lot. Clicar una fila
+  carrega aquella entrada al mode pas a pas.
 
 ## Exemples i tests
 

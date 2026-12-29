@@ -5,6 +5,7 @@ pub mod expand;
 pub mod lexer;
 pub mod machine;
 pub mod nondet;
+pub mod numbers;
 pub mod parser;
 pub mod regex;
 pub mod wasm;
