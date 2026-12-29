@@ -22,7 +22,7 @@ src/
   nondet.rs         execució indeterminista (arbre de fils)
   automata.rs       AFD/AFN: format de text, simulació, construccions
   regex.rs          expressions regulars ↔ autòmats
-  wasm.rs           API wasm-bindgen (només `#[cfg(target_arch = "wasm32")]`)
+  wasm.rs           API wasm-bindgen (`Session`); compila també en natiu i es prova amb cargo test
 tests/              tests d'integració amb els exemples dels apunts
 www/
   index.html        UI (HTML/CSS portat de l'original), JS mínim de pegament
@@ -36,8 +36,8 @@ Regles:
 - Dependències permeses: `wasm-bindgen`, `serde`, `serde_json`. Res més sense una raó clara
   (res de frameworks UI, res de bundlers, res de npm).
 - L'API wasm retorna JSON (`String`) amb l'estat sencer a pintar; la màquina viu a Rust
-  (`#[wasm_bindgen] struct Session` amb `load(src)`, `set_inputs`, `step`, `undo`, `reset`,
-  `run(max_steps)`, `state_json()`).
+  (`Session`: `load(src)`, `set_max_steps`, `start(inputs)`, `steps(k)`, `undo`, `reset`, `state`).
+  `steps(k)` retorna només les configuracions noves; el JS les afegeix al panell de derivació.
 - Mantén l'estètica de l'original (paleta, tipografia JetBrains Mono, panells: codi,
   entrades, cintes, derivació, barra de botons Pas/Executar/Pausa/Desfer/Reiniciar/velocitat).
 
@@ -45,12 +45,13 @@ Regles:
 
 ```
 cargo test
-wasm-pack build --target web --out-dir www/pkg --release
+./build.sh                         # cargo build --target wasm32 + wasm-bindgen → www/pkg
 python3 -m http.server -d www      # prova local
 ```
 
 `pages.yml`: a cada push a `main`, instal·la Rust estable + target `wasm32-unknown-unknown`
-+ `wasm-pack`, executa `cargo test`, construeix a `www/pkg`, i publica `www/` amb
++ `wasm-bindgen-cli` (amb la mateixa versió que la crate `wasm-bindgen` de `Cargo.lock`; si no
+coincideixen, falla), executa `cargo test` i `./build.sh`, i publica `www/` amb
 `actions/upload-pages-artifact` + `actions/deploy-pages`. Totes les rutes de `www/` han de ser
 relatives (el lloc es serveix sota `/<repo>/`). `www/pkg` no es versiona (`.gitignore`).
 

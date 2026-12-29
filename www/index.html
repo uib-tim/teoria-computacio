@@ -1,0 +1,601 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador de programes — Teoria de la Computació</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,700;1,400&family=Syne:wght@400;700;800&display=swap');
+
+  :root {
+    --bg:      #080b10;
+    --surf:    #0e1219;
+    --surf2:   #161c27;
+    --surf3:   #1d2535;
+    --border:  #232b3a;
+    --cyan:    #00e5ff;
+    --orange:  #ff6b35;
+    --violet:  #9d6bff;
+    --green:   #00e676;
+    --red:     #ff4444;
+    --yellow:  #ffd740;
+    --text:    #d8e4f0;
+    --dim:     #4a5a6e;
+    --dim2:    #2a3545;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'JetBrains Mono', monospace;
+    height: 100vh;
+    display: grid;
+    grid-template-rows: 48px 1fr 48px;
+    overflow: hidden;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 0 20px;
+    background: var(--surf);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800; font-size: 1rem;
+    color: var(--cyan); letter-spacing: .06em;
+  }
+  header .tag {
+    font-size: .6rem; color: var(--dim);
+    border: 1px solid var(--border);
+    padding: 2px 7px; border-radius: 3px;
+  }
+  .status-pill {
+    margin-left: auto;
+    font-size: .65rem; font-weight: 700; letter-spacing: .1em;
+    padding: 3px 10px; border-radius: 3px;
+    background: var(--surf2); color: var(--dim);
+    border: 1px solid var(--border);
+    transition: all .2s;
+  }
+  .status-pill.running  { color: var(--cyan);   border-color: var(--cyan);   background: #00e5ff15; }
+  .status-pill.halted   { color: var(--green);  border-color: var(--green);  background: #00e67615; }
+  .status-pill.error    { color: var(--red);    border-color: var(--red);    background: #ff444415; }
+
+  /* ── MAIN GRID ── */
+  .main {
+    display: grid;
+    grid-template-columns: 420px 1fr;
+    grid-template-rows: 1fr;
+    gap: 1px;
+    background: var(--border);
+    overflow: hidden;
+  }
+
+  /* ── LEFT COLUMN: code + vectors ── */
+  .left-col {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    background: var(--border);
+    gap: 1px;
+    overflow: hidden;
+  }
+
+  /* ── RIGHT COLUMN: vectors + derivation ── */
+  .right-col {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background: var(--border);
+    gap: 1px;
+    overflow: hidden;
+  }
+
+  /* ── PANELS ── */
+  .panel {
+    background: var(--surf);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  .panel-hdr {
+    padding: 7px 14px;
+    background: var(--surf2);
+    border-bottom: 1px solid var(--border);
+    font-size: .6rem; font-family: 'Syne', sans-serif;
+    font-weight: 700; letter-spacing: .15em; text-transform: uppercase;
+    color: var(--dim); display: flex; align-items: center; gap: 8px;
+    flex-shrink: 0;
+  }
+  .panel-hdr .dot { width:6px; height:6px; border-radius:50%; background: var(--cyan); }
+  .panel-hdr .dot.orange { background: var(--orange); }
+  .panel-hdr .dot.violet { background: var(--violet); }
+  .panel-hdr .dot.green  { background: var(--green);  }
+
+  /* ── CODE EDITOR ── */
+  .editor-wrap {
+    flex: 1; display: flex; overflow: hidden; position: relative;
+  }
+  .line-nums {
+    padding: 10px 8px; background: var(--surf2);
+    color: var(--dim); font-size: .72rem; line-height: 1.65;
+    text-align: right; min-width: 38px; user-select: none;
+    overflow: hidden; border-right: 1px solid var(--border);
+    white-space: pre;
+  }
+  #code {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--text); font-family: 'JetBrains Mono', monospace;
+    font-size: .72rem; line-height: 1.65; padding: 10px 12px;
+    resize: none; overflow: auto; white-space: pre; tab-size: 2;
+  }
+  .hl-overlay {
+    position: absolute; left: 38px; top: 0; right: 0;
+    pointer-events: none;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .72rem; line-height: 1.65;
+    padding: 10px 12px; overflow: hidden;
+  }
+  .hl-bar {
+    position: absolute; left: 0; right: 0; height: 1.65em;
+    background: rgba(0,229,255,.09);
+    border-left: 2px solid var(--cyan);
+    transition: top .12s ease;
+    pointer-events: none;
+  }
+  .parse-error {
+    font-size: .65rem; color: var(--red);
+    padding: 6px 14px; background: #ff444410;
+    border-top: 1px solid #ff444430; flex-shrink: 0;
+    white-space: pre-wrap; max-height: 60px; overflow: auto;
+  }
+
+  /* ── INPUTS PANEL ── */
+  .inputs-area {
+    padding: 10px 14px; display: flex; flex-direction: column; gap: 8px;
+    overflow-y: auto; max-height: 200px; flex-shrink: 0;
+  }
+  .input-row {
+    display: flex; align-items: center; gap: 8px;
+  }
+  .input-row label {
+    font-size: .65rem; color: var(--cyan); min-width: 55px;
+    font-weight: 700;
+  }
+  .input-row input {
+    flex: 1; background: var(--surf2); border: 1px solid var(--border);
+    color: var(--text); font-family: 'JetBrains Mono', monospace;
+    font-size: .72rem; padding: 4px 8px; border-radius: 3px; outline: none;
+    transition: border-color .15s;
+  }
+  .input-row input:focus { border-color: var(--cyan); }
+  .input-row .vec-type {
+    font-size: .58rem; color: var(--dim);
+    border: 1px solid var(--dim2); padding: 2px 5px; border-radius: 2px;
+  }
+  .input-row .vec-type.local { color: var(--violet); border-color: var(--violet); }
+
+  /* ── TAPES PANEL ── */
+  .tapes-area {
+    flex: 1; overflow-y: auto; padding: 10px 14px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+  .tape-row {
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .tape-label {
+    font-size: .6rem; color: var(--dim); letter-spacing: .08em;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .tape-label .vname { color: var(--cyan); font-weight: 700; }
+  .tape-label .vname.local { color: var(--violet); }
+  .tape-label .ptr-info { color: var(--text-dim); font-size: .58rem; }
+  .tape-cells {
+    display: flex; align-items: flex-end; gap: 2px; overflow-x: auto;
+    padding-bottom: 4px;
+  }
+  .tape-cell {
+    min-width: 28px; height: 28px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .75rem; font-weight: 700;
+    background: var(--surf2); border: 1px solid var(--border);
+    border-radius: 3px; flex-shrink: 0;
+    transition: background .15s, border-color .15s;
+    position: relative;
+  }
+  .tape-cell.cell0 { border-color: var(--violet); color: var(--violet); }
+  .tape-cell.active {
+    background: rgba(0,229,255,.15); border-color: var(--cyan); color: var(--cyan);
+  }
+  .tape-cell.active::after {
+    content: '▼'; position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
+    font-size: .55rem; color: var(--cyan);
+  }
+  .tape-cell.cell0.active { border-color: var(--red); color: var(--red); background: rgba(255,68,68,.12); }
+  .tape-cell.cell0.active::after { color: var(--red); }
+
+  /* accept display */
+  .accept-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 14px; border-top: 1px solid var(--border);
+    background: var(--surf2); flex-shrink: 0;
+  }
+  .accept-row label { font-size: .6rem; color: var(--dim); }
+  .accept-val {
+    font-size: .85rem; font-weight: 700; color: var(--yellow);
+    min-width: 20px; text-align: center;
+  }
+
+  /* ── DERIVATION ── */
+  .deriv-area {
+    flex: 1; overflow-y: auto; padding: 10px;
+  }
+  .deriv-empty { font-size: .65rem; color: var(--dim); padding: 8px; }
+  .deriv-item {
+    font-size: .6rem; line-height: 1.6; padding: 6px 8px;
+    border-bottom: 1px solid var(--dim2);
+    display: grid; grid-template-columns: auto 1fr;
+    gap: 6px; align-items: start;
+  }
+  .deriv-item.current { background: rgba(255,215,64,.08); }
+  .deriv-step { color: var(--dim); min-width: 30px; }
+  .deriv-body { }
+  .deriv-conf { color: var(--text); font-size: .58rem; }
+  .deriv-arrow { color: var(--dim); margin: 0 4px; }
+  .deriv-instr { color: var(--cyan); font-size: .58rem; }
+
+  /* ── FOOTER / CONTROLS ── */
+  footer {
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 16px;
+    background: var(--surf);
+    border-top: 1px solid var(--border);
+  }
+  button {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .68rem; font-weight: 700;
+    padding: 5px 14px; border-radius: 3px; cursor: pointer;
+    border: 1px solid; transition: all .15s; letter-spacing: .04em;
+  }
+  .btn-step   { background: #00e5ff18; color: var(--cyan);   border-color: var(--cyan);   }
+  .btn-run    { background: #00e67618; color: var(--green);  border-color: var(--green);  }
+  .btn-pause  { background: #ffd74018; color: var(--yellow); border-color: var(--yellow); display:none; }
+  .btn-undo   { background: #9d6bff18; color: var(--violet); border-color: var(--violet); }
+  .btn-reset  { background: #ff443318; color: var(--red);    border-color: var(--red);    }
+  button:disabled { opacity: .3; cursor: default; }
+  button:not(:disabled):hover { filter: brightness(1.2); }
+
+  .speed-wrap {
+    display: flex; align-items: center; gap: 6px;
+    margin-left: 8px; font-size: .6rem; color: var(--dim);
+  }
+  .speed-wrap input { width: 70px; accent-color: var(--cyan); }
+  .step-counter { margin-left: auto; font-size: .6rem; color: var(--dim); }
+
+  /* ── Afegits respecte de l'original ── */
+  header select, .limit-wrap input {
+    background: var(--surf2); color: var(--text); border: 1px solid var(--border);
+    font-family: 'JetBrains Mono', monospace; font-size: .65rem; padding: 3px 6px; border-radius: 3px;
+  }
+  .line-nums { display: flex; gap: 6px; min-width: 0; padding: 10px 6px; }
+  .line-nums .col { white-space: pre; text-align: right; }
+  .line-nums .pos { color: var(--cyan); min-width: 2ch; }
+  .line-nums .src { color: var(--dim2); min-width: 2ch; }
+  .tape-cells { display: flex; gap: 3px; padding-top: 14px; overflow-x: auto; }
+  .tape-gap { color: var(--dim); font-size: .7rem; align-self: center; padding: 0 4px; }
+  .deriv-instr { margin-left: 10px; }
+  .deriv-item .deriv-arrow { margin-right: 6px; }
+  .limit-wrap { display: flex; align-items: center; gap: 6px; font-size: .6rem; color: var(--dim); }
+  .limit-wrap input { width: 80px; }
+  .status-pill.rejected { color: var(--orange); border-color: var(--orange); background: #ff6b3515; }
+  .status-pill.limit    { color: var(--yellow); border-color: var(--yellow); background: #ffd74015; }
+  .help { font-size: .6rem; color: var(--dim); padding: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>SIMULADOR DE PROGRAMES</h1>
+  <span class="tag">programa P(v1, ...) / w1, w2: vector</span>
+  <select id="examples" title="Exemples dels apunts">
+    <option value="">— exemples —</option>
+  </select>
+  <span class="status-pill" id="status-pill">INACTIU</span>
+</header>
+
+<div class="main">
+  <div class="left-col">
+    <div class="panel">
+      <div class="panel-hdr"><span class="dot"></span>Programa <span title="blau: posició als apunts · gris: línia del fitxer">(posició · línia)</span></div>
+      <div class="editor-wrap">
+        <div class="line-nums" id="line-nums"><div class="col pos" id="pos-col"></div><div class="col src" id="src-col"></div></div>
+        <textarea id="code" spellcheck="false" autocomplete="off"></textarea>
+        <div class="hl-overlay" id="hl-overlay"><div class="hl-bar" id="hl-bar" style="display:none"></div></div>
+      </div>
+      <div class="parse-error" id="parse-error" style="display:none"></div>
+    </div>
+
+    <div class="panel" style="max-height:210px; flex-shrink:0;">
+      <div class="panel-hdr"><span class="dot orange"></span>Entrades de vectors</div>
+      <div class="inputs-area" id="inputs-area"></div>
+    </div>
+  </div>
+
+  <div class="right-col">
+    <div class="panel" style="max-height:320px; flex-shrink:0;">
+      <div class="panel-hdr"><span class="dot violet"></span>Vectors</div>
+      <div class="tapes-area" id="tapes-area"></div>
+      <div class="accept-row">
+        <label>accepta =</label>
+        <span class="accept-val" id="accept-val">0</span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-hdr"><span class="dot green"></span>Derivació</div>
+      <div class="deriv-area" id="deriv-area"></div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <button class="btn-step"  id="btn-step">Pas</button>
+  <button class="btn-run"   id="btn-run">Executar</button>
+  <button class="btn-pause" id="btn-pause">Pausa</button>
+  <button class="btn-undo"  id="btn-undo">Desfer</button>
+  <button class="btn-reset" id="btn-reset">Reiniciar</button>
+  <div class="speed-wrap">vel <input type="range" id="speed" min="1" max="10" value="5"> <span id="speed-val">5</span></div>
+  <div class="limit-wrap">límit de passos <input type="number" id="limit" min="1" value="100000"></div>
+  <span class="step-counter" id="step-counter"></span>
+</footer>
+
+<script type="module">
+import init, { Session } from './pkg/turing.js';
+
+const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor'];
+const MAX_ROWS = 1000; // ponytail: només les darreres files al DOM; virtualitzar si cal veure-les totes
+const PILL = { idle: 'INACTIU', running: 'EXECUTANT', accepted: 'ACCEPTA', rejected: 'REBUTJA', error: 'ERROR', limit: 'LÍMIT' };
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+await init();
+const s = new Session();
+let info = null;     // resultat de load()
+let state = { status: 'idle' };
+let timer = null;
+
+// ── Editor ────────────────────────────────────────────────
+function gutter() {
+  const n = $('code').value.split('\n').length;
+  const pos = Array(n).fill('');
+  (info?.positions ?? []).forEach((line, k) => { if (pos[line - 1] === '') pos[line - 1] = k + 1; });
+  $('pos-col').textContent = pos.join('\n');
+  $('src-col').textContent = Array.from({ length: n }, (_, i) => i + 1).join('\n');
+  $('hl-overlay').style.left = $('line-nums').offsetWidth + 'px';
+}
+
+function syncScroll() {
+  $('line-nums').scrollTop = $('code').scrollTop;
+  highlight();
+}
+
+function highlight() {
+  const bar = $('hl-bar');
+  if (state.status === 'idle') { bar.style.display = 'none'; return; }
+  const ta = $('code');
+  const lh = parseFloat(getComputedStyle(ta).lineHeight);
+  bar.style.display = '';
+  bar.style.height = lh + 'px';
+  bar.style.top = (10 + (state.src_line - 1) * lh - ta.scrollTop) + 'px';
+}
+
+function reparse() {
+  pause();
+  localStorage.setItem('tc-src', $('code').value);
+  info = JSON.parse(s.load($('code').value));
+  const err = $('parse-error');
+  if (info.error) {
+    err.textContent = info.error;
+    err.style.display = '';
+    info = null;
+  } else {
+    err.style.display = 'none';
+  }
+  renderInputs();
+  resetRun();
+  gutter();
+}
+
+// ── Entrades ──────────────────────────────────────────────
+function renderInputs() {
+  const area = $('inputs-area');
+  const old = {};
+  area.querySelectorAll('input[data-vec]').forEach(i => old[i.dataset.vec] = i.value);
+  area.replaceChildren();
+  if (!info) { area.append(el('div', 'help', 'Error en el programa.')); return; }
+  const row = (name, local) => {
+    const r = el('div', 'input-row');
+    const lab = el('label', '', name);
+    const inp = el('input');
+    inp.type = 'text';
+    if (local) {
+      lab.style.color = 'var(--violet)';
+      inp.disabled = true; inp.placeholder = 'λ'; inp.style.opacity = '.4';
+    } else {
+      inp.dataset.vec = name; inp.placeholder = 'λ'; inp.value = old[name] ?? '';
+      inp.addEventListener('input', resetRun);
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') doStep(); });
+    }
+    r.append(lab, inp, el('span', 'vec-type' + (local ? ' local' : ''), local ? 'intern' : 'entrada'));
+    area.append(r);
+  };
+  info.inputs.forEach(n => row(n, false));
+  info.locals.forEach(n => row(n, true));
+  if (!info.inputs.length && !info.locals.length) area.append(el('div', 'help', 'Sense vectors declarats.'));
+}
+
+// ── Pintar estat ──────────────────────────────────────────
+function tapeRow(t) {
+  const r = el('div', 'tape-row');
+  const lab = el('div', 'tape-label');
+  lab.append(el('span', 'vname' + (t.local ? ' local' : ''), t.name), el('span', 'ptr-info', `punter = ${t.ptr}`));
+  const cells = el('div', 'tape-cells');
+  const c0 = el('div', 'tape-cell cell0' + (t.ptr === 0 ? ' active' : ''), '#');
+  cells.append(c0);
+  // Finestra al voltant del punter perquè un vector llarg no bloquegi la pàgina.
+  const from = Math.max(1, t.ptr - 30);
+  const to = Math.min(Math.max(t.cells.length + 2, t.ptr + 2, 6), from + 80);
+  if (from > 1) cells.append(el('div', 'tape-gap', '…'));
+  for (let i = from; i <= to; i++) {
+    cells.append(el('div', 'tape-cell' + (i === t.ptr ? ' active' : ''), t.cells[i - 1] ?? '#'));
+  }
+  if (to < t.cells.length) cells.append(el('div', 'tape-gap', '…'));
+  r.append(lab, cells);
+  return r;
+}
+
+function render() {
+  const area = $('tapes-area');
+  area.replaceChildren();
+  if (state.status === 'idle') {
+    if (info) [...info.inputs.map(n => [n, false]), ...info.locals.map(n => [n, true])]
+      .forEach(([name, local]) => area.append(tapeRow({ name, local, cells: [], ptr: 1 })));
+    else area.append(el('div', 'help', 'Sense estat.'));
+    $('accept-val').textContent = '0';
+    $('step-counter').textContent = '';
+  } else {
+    state.tapes.forEach(t => area.append(tapeRow(t)));
+    $('accept-val').textContent = state.accept;
+    $('step-counter').textContent = `pas ${state.k}`;
+  }
+  const pill = $('status-pill');
+  pill.textContent = PILL[state.status];
+  pill.className = 'status-pill ' + ({ idle: '', running: 'running', accepted: 'halted' }[state.status] ?? state.status);
+  const live = state.status === 'idle' || state.status === 'running';
+  $('btn-step').disabled = !info || !live;
+  $('btn-run').disabled = !info || !live;
+  $('btn-undo').disabled = state.status === 'idle' || state.k === 0;
+  $('btn-reset').disabled = state.status === 'idle';
+  highlight();
+}
+
+function addRows(rows) {
+  const area = $('deriv-area');
+  area.querySelector('.deriv-empty')?.remove();
+  area.querySelector('.current')?.classList.remove('current');
+  const lines = $('code').value.split('\n');
+  for (const r of rows) {
+    const item = el('div', 'deriv-item');
+    item.dataset.k = r.k;
+    const body = el('span', 'deriv-body');
+    body.append(el('span', 'deriv-arrow', r.k === 0 ? ' ' : '⊢'), el('span', 'deriv-conf', r.config),
+      el('span', 'deriv-instr', `${r.n}: ${(lines[r.src_line - 1] ?? '').replace(/^\s*\d+\s+/, '').trim()}`));
+    item.append(el('span', 'deriv-step', r.k), body);
+    area.append(item);
+  }
+  while (area.children.length > MAX_ROWS) area.firstChild.remove();
+  area.lastChild?.classList.add('current');
+  area.lastChild?.scrollIntoView({ block: 'nearest' });
+}
+
+function emptyDeriv() {
+  $('deriv-area').replaceChildren(el('div', 'deriv-empty', 'Prem Pas o Executar per començar.'));
+}
+
+// ── Accions ───────────────────────────────────────────────
+function ensureStarted() {
+  if (state.status !== 'idle') return true;
+  const inputs = info.inputs.map(n => document.querySelector(`input[data-vec="${CSS.escape(n)}"]`).value);
+  s.set_max_steps(Math.max(1, parseInt($('limit').value) || 100000));
+  const err = s.start(inputs);
+  if (err) {
+    $('parse-error').textContent = err;
+    $('parse-error').style.display = '';
+    return false;
+  }
+  $('parse-error').style.display = 'none';
+  state = JSON.parse(s.state());
+  $('deriv-area').replaceChildren();
+  addRows([state]);
+  return true;
+}
+
+function doSteps(k) {
+  if (!info || !ensureStarted()) return;
+  const out = JSON.parse(s.steps(k));
+  state = out.state;
+  addRows(out.rows);
+  render();
+}
+
+function doStep() { doSteps(1); }
+
+function tick() {
+  const spd = parseInt($('speed').value);
+  doSteps(spd === 10 ? 2000 : 1);
+  if (state.status === 'running') timer = setTimeout(tick, spd === 10 ? 0 : Math.round(1000 / spd));
+  else pause();
+}
+
+function run() {
+  if (!info || !ensureStarted()) return;
+  $('btn-run').style.display = 'none';
+  $('btn-pause').style.display = '';
+  tick();
+}
+
+function pause() {
+  clearTimeout(timer);
+  timer = null;
+  $('btn-run').style.display = '';
+  $('btn-pause').style.display = 'none';
+}
+
+function undo() {
+  pause();
+  state = JSON.parse(s.undo());
+  const area = $('deriv-area');
+  area.querySelector(`[data-k="${state.k + 1}"]`)?.remove();
+  area.lastChild?.classList.add('current');
+  render();
+}
+
+function resetRun() {
+  pause();
+  s.reset();
+  state = { status: 'idle' };
+  emptyDeriv();
+  render();
+}
+
+// ── Connexions ────────────────────────────────────────────
+let parseTimer = null;
+$('code').addEventListener('input', () => { gutter(); clearTimeout(parseTimer); parseTimer = setTimeout(reparse, 300); });
+$('code').addEventListener('scroll', syncScroll);
+$('btn-step').onclick = doStep;
+$('btn-run').onclick = run;
+$('btn-pause').onclick = pause;
+$('btn-undo').onclick = undo;
+$('btn-reset').onclick = resetRun;
+$('speed').oninput = () => $('speed-val').textContent = $('speed').value;
+$('limit').onchange = resetRun;
+
+for (const name of EXAMPLES) $('examples').append(new Option(name, name));
+async function loadExample(name) {
+  $('code').value = await (await fetch(`examples/${name}.tc`)).text();
+  reparse();
+}
+$('examples').onchange = e => { if (e.target.value) loadExample(e.target.value); };
+
+const saved = localStorage.getItem('tc-src');
+if (saved) { $('code').value = saved; reparse(); } else await loadExample(EXAMPLES[0]);
+</script>
+</body>
+</html>
