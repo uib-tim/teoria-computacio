@@ -27,7 +27,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans);
-    height: 100vh; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden;
+    height: 100vh; display: grid; grid-template-rows: auto 1fr auto auto; overflow: hidden;
   }
   body.fa-mode .prog-only, body:not(.fa-mode) .fa-only { display: none !important; }
   * { font-variant-ligatures: none !important; } /* `font:` la reinicia; `/=` ha de sortir tal qual */
@@ -165,6 +165,8 @@
   .speed-wrap input { width: 80px; }
   .limit-wrap input { width: 90px; }
   .step-counter { margin-left: auto; font-family: var(--mono); }
+
+  .credit { padding: 4px 16px 6px; font-size: .7rem; color: var(--dim); text-align: right; background: var(--surf); }
 
   /* ── Mode lot (tema 4) ── */
   body.batch .run-only, body:not(.batch) .batch-only { display: none !important; }
@@ -357,6 +359,8 @@
   <span class="step-counter run-only" id="step-counter"></span>
   <button id="batch-btn" title="Executa el programa sobre moltes entrades i mostra t(n) (tema 4)">Mode lot</button>
 </footer>
+
+<div class="credit">Desenvolupat per Miquel A. Cabot (Universitat de les Illes Balears) · Llicència MIT</div>
 
 <script type="module">
 import init, { Session, fa_parse, fa_op, fa_from_regex, fa_to_regex, fa_trace, fa_to_program, batch, to_code } from './pkg/turing.js';
