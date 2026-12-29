@@ -303,6 +303,41 @@
   .tree-row .d { color: var(--dim); }
   .k-live { color: var(--cyan); } .k-accepted { color: var(--green); } .k-rejected { color: var(--orange); }
   .k-error { color: var(--red); } .k-cycle { color: var(--yellow); } .k-merge { color: var(--dim); } .k-branch { color: var(--violet); }
+  body { grid-template-rows: 48px 1fr auto; }
+  footer { height: 48px; }
+  body.fa-mode .prog-only, body:not(.fa-mode) .fa-only { display: none !important; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { padding: 3px 10px; font-size: .62rem; background: var(--surf2); color: var(--dim); border-color: var(--border); }
+  .tabs button.on { color: var(--cyan); border-color: var(--cyan); }
+  .fa-ops { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; font-size: .62rem; color: var(--dim); overflow-y: auto; }
+  .fa-ops .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .fa-ops select, .fa-ops input, .fa-sim input {
+    background: var(--surf2); color: var(--text); border: 1px solid var(--border);
+    font-family: 'JetBrains Mono', monospace; font-size: .7rem; padding: 3px 6px; border-radius: 3px; }
+  .fa-ops input { flex: 1; min-width: 120px; }
+  .fa-ops button, .fa-sim button { padding: 3px 9px; font-size: .62rem; background: var(--surf3); color: var(--text); border-color: var(--border); }
+  .fa-ops button:hover:not(:disabled), .fa-sim button:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); }
+  .fa-out { white-space: pre-wrap; color: var(--text); font-size: .68rem; line-height: 1.6; }
+  .fa-out .re { color: var(--green); font-size: .78rem; }
+  .fa-diagram { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; padding: 10px; }
+  .fa-diagram svg { max-width: 100%; max-height: 100%; }
+  .fa-info { font-size: .6rem; color: var(--dim); }
+  .fa-sim { padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .fa-sim .row { display: flex; gap: 6px; align-items: center; }
+  .fa-trace { overflow-y: auto; font-size: .68rem; line-height: 1.7; }
+  .fa-trace .t.cur { background: rgba(255,215,64,.08); }
+  #code, #fa-code, .fa-ops input { font-variant-ligatures: none; }
+  #fa-code { flex: 1; background: transparent; border: none; outline: none; color: var(--text);
+    font-family: 'JetBrains Mono', monospace; font-size: .72rem; line-height: 1.65; padding: 10px 14px;
+    resize: none; overflow: auto; white-space: pre; tab-size: 2; }
+  .fa-sim .row, .fa-sim { font-size: .62rem; color: var(--dim); }
+  .fa-node { fill: var(--surf2); stroke: var(--cyan); stroke-width: 1.5; }
+  .fa-final { fill: none; }
+  .fa-edge { stroke: var(--dim); stroke-width: 1.3; fill: none; }
+  .fa-arrow { fill: var(--dim); }
+  .fa-label { fill: var(--yellow); font-size: 12px; text-anchor: middle; font-family: 'JetBrains Mono', monospace; }
+  .fa-name { fill: var(--text); font-size: 11px; text-anchor: middle; font-family: 'JetBrains Mono', monospace; }
+  .fa-st.on .fa-node { fill: rgba(0,230,118,.22); stroke: var(--green); }
   .status-pill.loop { color: var(--yellow); border-color: var(--yellow); background: #ffd74015; }
   .view-btn { margin-left: auto; padding: 2px 8px; font-size: .58rem; background: var(--surf3); color: var(--dim); border-color: var(--border); }
   .view-btn.on { color: var(--cyan); border-color: var(--cyan); }
@@ -316,16 +351,16 @@
 <body>
 
 <header>
-  <h1>SIMULADOR DE PROGRAMES</h1>
-  <span class="tag">programa P(v1, ...) / w1, w2: vector</span>
-  <select id="examples" title="Exemples dels apunts">
+  <h1>TEORIA DE LA COMPUTACIÓ</h1>
+  <nav class="tabs"><button id="tab-prog" class="on">Programes</button><button id="tab-fa">Autòmats finits</button></nav>
+  <select id="examples" class="prog-only" title="Exemples dels apunts">
     <option value="">— exemples —</option>
   </select>
-  <select id="main-prog" title="Programa principal" style="display:none"></select>
-  <span class="status-pill" id="status-pill">INACTIU</span>
+  <select id="main-prog" class="prog-only" title="Programa principal" style="display:none"></select>
+  <span class="status-pill prog-only" id="status-pill">INACTIU</span>
 </header>
 
-<div class="main">
+<div class="main prog-only">
   <div class="left-col">
     <div class="panel">
       <div class="panel-hdr"><span class="dot"></span>Programa <span title="blau: posició als apunts · gris: línia del fitxer">(posició · línia)</span>
@@ -368,7 +403,61 @@
   </div>
 </div>
 
-<footer>
+<div class="main fa-only">
+  <div class="left-col">
+    <div class="panel">
+      <div class="panel-hdr"><span class="dot"></span>Autòmats <span>(automat NOM · inicials: · finals: · p a,b -&gt; q)</span></div>
+      <div class="editor-wrap"><textarea id="fa-code" spellcheck="false" autocomplete="off"></textarea></div>
+      <div class="parse-error" id="fa-error" style="display:none"></div>
+    </div>
+    <div class="panel" style="max-height:300px; flex-shrink:0;">
+      <div class="panel-hdr"><span class="dot orange"></span>Construccions</div>
+      <div class="fa-ops">
+        <div class="row">A <select id="fa-a"></select> B <select id="fa-b"></select></div>
+        <div class="row">
+          <button data-op="det" title="Mètode dels subconjunts">Determinitza A</button>
+          <button data-op="comp" title="Requereix un AFD">Complementari A</button>
+          <button data-op="trans">Transposat A</button>
+          <button data-op="plus">A⁺</button>
+          <button data-op="estrella">A*</button>
+        </div>
+        <div class="row">
+          <button data-op="unio">A ∪ B</button>
+          <button data-op="inter">A ∩ B</button>
+          <button data-op="concat">A · B</button>
+          <button id="fa-to-re">A → expressió</button>
+          <button id="fa-to-prog" title="Genera estat_seg + rec_A (tema 5)">A → programa</button>
+        </div>
+        <div class="row">
+          <input id="fa-re" placeholder="ab(aa + bb)*" spellcheck="false">
+          <button class="ins">λ</button><button class="ins">∅</button><button class="ins">·</button>
+          <button id="fa-from-re">→ AFN</button>
+        </div>
+        <div class="fa-out" id="fa-out"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="right-col" style="grid-template-rows: 1fr 260px">
+    <div class="panel">
+      <div class="panel-hdr"><span class="dot violet"></span>Diagrama de A <span class="fa-info" id="fa-info"></span></div>
+      <div class="fa-diagram" id="fa-diagram"></div>
+    </div>
+    <div class="panel">
+      <div class="panel-hdr"><span class="dot green"></span>Simulació de A</div>
+      <div class="fa-sim">
+        <div class="row">
+          paraula <input id="fa-word" placeholder="λ" spellcheck="false">
+          <button id="fa-step">Pas</button><button id="fa-back">Desfer</button><button id="fa-all">Fins al final</button>
+          <span class="fa-info" id="fa-result"></span>
+        </div>
+        <div class="fa-trace" id="fa-trace"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer class="prog-only">
   <button class="btn-step"  id="btn-step">Pas</button>
   <button class="btn-run"   id="btn-run">Executar</button>
   <button class="btn-pause" id="btn-pause">Pausa</button>
@@ -380,7 +469,7 @@
 </footer>
 
 <script type="module">
-import init, { Session } from './pkg/turing.js';
+import init, { Session, fa_parse, fa_op, fa_from_regex, fa_to_regex, fa_trace, fa_to_program } from './pkg/turing.js';
 
 const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor', 'copiar_i_doblar', 'rec_finits_estats',
   'generar_paraula', 'rec_unio', 'rec_anbn', 'rec_w2wt', 'recExpressio', 'rec_L'];
@@ -733,6 +822,136 @@ $('examples').onchange = e => { if (e.target.value) loadExample(e.target.value);
 
 const saved = localStorage.getItem('tc-src');
 if (saved) { $('code').value = saved; reparse(); } else await loadExample(EXAMPLES[0]);
+// ═══ Autòmats finits ═══════════════════════════════════════
+const FA_DEFAULT = `-- Conté alguna b (AFD)
+automat A
+inicials: q0
+finals: q1
+q0 a -> q0
+q0 b -> q1
+q1 a,b -> q1
+
+-- Acaba en aa (AFN, tema 7)
+automat B
+inicials: q0
+finals: q2
+q0 a,b -> q0
+q0 a -> q1
+q1 a -> q2
+`;
+let faList = [];
+let faTrace = null;   // resultat de fa_trace
+let faPos = 0;
+
+function faReparse() {
+  localStorage.setItem('tc-fa', $('fa-code').value);
+  const r = JSON.parse(fa_parse($('fa-code').value));
+  $('fa-error').style.display = r.error ? '' : 'none';
+  $('fa-error').textContent = r.error ?? '';
+  if (r.error) return;
+  faList = r.automata;
+  for (const id of ['fa-a', 'fa-b']) {
+    const sel = $(id), old = sel.value;
+    sel.replaceChildren(...faList.map(f => new Option(f.name, f.name)));
+    if (faList.some(f => f.name === old)) sel.value = old;
+    else if (id === 'fa-b' && faList.length > 1) sel.value = faList[1].name;
+  }
+  faShow();
+}
+
+function faCurrent() { return faList.find(f => f.name === $('fa-a').value); }
+
+function faShow() {
+  const f = faCurrent();
+  faTrace = null;
+  $('fa-trace').replaceChildren();
+  $('fa-result').textContent = '';
+  if (!f) { $('fa-diagram').replaceChildren(); return; }
+  $('fa-diagram').innerHTML = f.svg; // SVG generat a Rust, amb els noms escapats
+  $('fa-info').textContent = `· ${f.deterministic ? 'AFD' : 'AFN'}${f.deterministic && !f.complete ? ' parcial (estat pou implícit)' : ''} · Σ = {${f.alphabet.join(', ')}}`;
+}
+
+function faOut(...nodes) { $('fa-out').replaceChildren(...nodes); }
+
+function faAppend(res) {
+  if (res.error) { faOut(el('span', '', '⚠ ' + res.error)); return; }
+  const code = $('fa-code');
+  code.value = code.value.replace(/\s*$/, '\n\n') + res.text;
+  faReparse();
+  $('fa-a').value = res.name;
+  faShow();
+  faOut(el('span', '', `Afegit l'autòmat ${res.name}.`));
+}
+
+function faRenderTrace() {
+  const area = $('fa-trace');
+  area.replaceChildren();
+  const rows = faTrace.rows.slice(0, faPos + 1);
+  rows.forEach((r, i) => {
+    const conf = faTrace.deterministic ? r.set.replace(/[{}]/g, '') : r.set;
+    area.append(el('div', 't' + (i === faPos ? ' cur' : ''), `${i === 0 ? '  ' : '⊢ '}(${conf}, ${r.rest || 'λ'})`));
+  });
+  const on = new Set(faTrace.rows[faPos].states);
+  document.querySelectorAll('#fa-diagram .fa-st').forEach(g => g.classList.toggle('on', on.has(+g.dataset.i)));
+  const done = faPos === faTrace.rows.length - 1;
+  $('fa-result').textContent = !done ? '' : faTrace.accepted ? '✔ accepta' : '✘ rebutja';
+  $('fa-result').style.color = faTrace.accepted ? 'var(--green)' : 'var(--orange)';
+  area.lastChild?.scrollIntoView({ block: 'nearest' });
+}
+
+function faStart() {
+  if (faTrace) return true;
+  const r = JSON.parse(fa_trace($('fa-code').value, $('fa-a').value, $('fa-word').value.trim()));
+  if (r.error) { $('fa-result').textContent = '⚠ ' + r.error; $('fa-result').style.color = 'var(--red)'; return false; }
+  faTrace = r; faPos = 0;
+  return true;
+}
+
+let faTimer = null;
+$('fa-code').addEventListener('input', () => { clearTimeout(faTimer); faTimer = setTimeout(faReparse, 300); });
+$('fa-a').onchange = faShow;
+$('fa-word').oninput = () => { faTrace = null; faShow(); };
+$('fa-word').onkeydown = e => { if (e.key === 'Enter') $('fa-step').click(); };
+$('fa-step').onclick = () => { if (!faStart()) return; if (faTrace.rows.length > 1 && faPos < faTrace.rows.length - 1 && $('fa-trace').children.length) faPos++; faRenderTrace(); };
+$('fa-back').onclick = () => { if (faTrace && faPos > 0) { faPos--; faRenderTrace(); } };
+$('fa-all').onclick = () => { if (!faStart()) return; faPos = faTrace.rows.length - 1; faRenderTrace(); };
+document.querySelectorAll('[data-op]').forEach(b => b.onclick = () =>
+  faAppend(JSON.parse(fa_op($('fa-code').value, b.dataset.op, $('fa-a').value, $('fa-b').value))));
+$('fa-from-re').onclick = () => faAppend(JSON.parse(fa_from_regex($('fa-code').value, $('fa-re').value)));
+$('fa-re').onkeydown = e => { if (e.key === 'Enter') $('fa-from-re').click(); };
+document.querySelectorAll('.ins').forEach(b => b.onclick = () => {
+  const i = $('fa-re'), p = i.selectionStart ?? i.value.length;
+  i.value = i.value.slice(0, p) + b.textContent + i.value.slice(i.selectionEnd ?? p);
+  i.focus(); i.selectionStart = i.selectionEnd = p + 1;
+});
+$('fa-to-re').onclick = () => {
+  const r = JSON.parse(fa_to_regex($('fa-code').value, $('fa-a').value));
+  if (r.error) { faOut(el('span', '', '⚠ ' + r.error)); return; }
+  const out = [el('div', '', 'Significats per l\'esquerra:'), ...r.equations.map(e => el('div', '', '  ' + e)),
+    el('div', '', 'Lema d\'Arden (X = XA + B ⇒ X = BA*). L(A) = '), el('div', 're', r.regex)];
+  faOut(...out);
+};
+$('fa-to-prog').onclick = () => {
+  const r = JSON.parse(fa_to_program($('fa-code').value, $('fa-a').value));
+  if (r.error) { faOut(el('span', '', '⚠ ' + r.error)); return; }
+  setTab('prog');
+  $('code').value = r.code;
+  mainProg = '';
+  reparse();
+};
+
+function setTab(t) {
+  document.body.classList.toggle('fa-mode', t === 'fa');
+  $('tab-prog').classList.toggle('on', t === 'prog');
+  $('tab-fa').classList.toggle('on', t === 'fa');
+  localStorage.setItem('tc-tab', t);
+  if (t === 'prog') gutter();
+}
+$('tab-prog').onclick = () => setTab('prog');
+$('tab-fa').onclick = () => setTab('fa');
+$('fa-code').value = localStorage.getItem('tc-fa') ?? FA_DEFAULT;
+faReparse();
+setTab(localStorage.getItem('tc-tab') ?? 'prog');
 </script>
 </body>
 </html>

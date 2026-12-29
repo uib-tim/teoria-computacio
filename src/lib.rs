@@ -1,9 +1,11 @@
+pub mod automata;
 pub mod compile;
 pub mod expand;
 pub mod lexer;
 pub mod machine;
 pub mod nondet;
 pub mod parser;
+pub mod regex;
 pub mod wasm;
 
 /// Parseja, expandeix les crides i compila el programa principal (el darrer del fitxer).

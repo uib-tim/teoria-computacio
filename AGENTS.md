@@ -170,15 +170,22 @@ finals: q2
 q0 a -> q0
 q0 b -> q1 q2           -- més d'un destí ⇒ AFN; transició absent ⇒ estat pou implícit
 ```
+- Implementat a `src/automata.rs` i `src/regex.rs`. Noms d'estat generats: `{q0,q1}` (subconjunts),
+  `(p,q)` (producte), `q0'` (segon autòmat d'una unió/concatenació si els noms xoquen), `pou`,
+  `q_λ` (estat nou de L*). Per això les llistes `estats:`/`inicials:`/`finals:` es separen només per
+  espais; les comes només separen símbols. Els resultats de les construccions s'afegeixen al text
+  com a autòmats nous (`det_A`, `unio_A_B`, ...).
 - Simulació pas a pas: AFD amb configuracions `(q, w) ⊢ (p, w')`; AFN amb el conjunt d'estats actius
   a cada pas (i l'arbre de càlculs, opcional). Els AFN dels apunts **no** tenen transicions λ.
 - Diagrama: SVG generat a Rust (estats en cercle, inicial amb fletxa, finals amb doble cercle).
 - Construccions (tema 6–7): determinització (subconjunts, només estats accessibles), complementari
   (completa primer), unió, intersecció (producte), concatenació, estrella de Kleene, transposició.
   El resultat apareix com a nou autòmat editable.
-- Expressions regulars (tema 8): sintaxi `λ ∅ a + · *` (accepta també `L`/`0` per λ/∅ i
-  concatenació implícita); expressió → AFN amb la construcció dels apunts; AFN → expressió amb el
-  sistema d'equacions dels significats per l'esquerra i el lema d'Arden.
+- Expressions regulars (tema 8): sintaxi `λ ∅ a + · *` (també `ε` per λ, `.` per ·, i
+  concatenació implícita; **no** `0` per ∅, que és un símbol de l'alfabet binari). La UI té botons
+  per inserir λ ∅ ·. Expressió → AFN amb la construcció dels apunts; AFN → expressió amb el
+  sistema d'equacions dels significats per l'esquerra i el lema d'Arden (X = XA + B ⇒ BA*),
+  eliminant els estats de l'últim al primer.
 - Pont amb els programes: «Exporta com a programa» genera `rec_finits_estats` + `estat_seg` com al
   tema 5 i l'obre a la pestanya de programes.
 

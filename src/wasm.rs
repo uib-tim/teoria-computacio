@@ -232,6 +232,115 @@ impl Session {
     }
 }
 
+// ── Autòmats finits (pestanya «Autòmats»): funcions sense estat sobre el text ──
+
+fn find<'a>(all: &'a [crate::automata::Fa], name: &str) -> Result<&'a crate::automata::Fa, String> {
+    all.iter().find(|f| f.name == name).ok_or_else(|| format!("No hi ha cap autòmat anomenat '{name}'"))
+}
+
+fn fa_json(r: Result<Value, String>) -> String {
+    r.unwrap_or_else(|e| json!({ "error": e })).to_string()
+}
+
+/// `{"automata": [{name, states, alphabet, initials, finals, deterministic, complete, svg}]}`.
+#[wasm_bindgen]
+pub fn fa_parse(src: &str) -> String {
+    use crate::automata::{parse, svg};
+    fa_json(parse(src).map(|all| {
+        let list: Vec<Value> = all
+            .iter()
+            .map(|f| {
+                let names = |s: &crate::automata::Set| s.iter().map(|&i| f.states[i].clone()).collect::<Vec<_>>();
+                json!({
+                    "name": f.name, "states": f.states, "alphabet": f.alphabet,
+                    "initials": names(&f.initials), "finals": names(&f.finals),
+                    "deterministic": f.is_deterministic(), "complete": f.is_complete(), "svg": svg(f),
+                })
+            })
+            .collect();
+        json!({ "automata": list })
+    }))
+}
+
+/// Construcció `op` (det, comp, trans, plus, estrella, unio, inter, concat) sobre `a` (i `b`).
+/// Retorna `{"name", "text"}` amb el nou autòmat en format de text.
+#[wasm_bindgen]
+pub fn fa_op(src: &str, op: &str, a: &str, b: &str) -> String {
+    use crate::automata::*;
+    fa_json((|| {
+        let all = parse(src)?;
+        let names: Vec<String> = all.iter().map(|f| f.name.clone()).collect();
+        let x = find(&all, a)?;
+        let name = |base: String| fresh(&names, &base);
+        let r = match op {
+            "det" => determinize(x, &name(format!("det_{a}"))),
+            "comp" => complement(x, &name(format!("comp_{a}")))?,
+            "trans" => transpose(x, &name(format!("trans_{a}"))),
+            "plus" => plus(x, &name(format!("plus_{a}"))),
+            "estrella" => star(x, &name(format!("estrella_{a}"))),
+            _ => {
+                let y = find(&all, b)?;
+                match op {
+                    "unio" => union(x, y, &name(format!("unio_{a}_{b}"))),
+                    "inter" => intersection(x, y, &name(format!("inter_{a}_{b}"))),
+                    "concat" => concat(x, y, &name(format!("concat_{a}_{b}"))),
+                    _ => return Err(format!("Operació desconeguda '{op}'")),
+                }
+            }
+        };
+        Ok(json!({ "name": r.name, "text": print(&r) }))
+    })())
+}
+
+/// Expressió regular → AFN. `{"name", "text"}`.
+#[wasm_bindgen]
+pub fn fa_from_regex(src: &str, re: &str) -> String {
+    use crate::automata::*;
+    fa_json((|| {
+        let r = crate::regex::parse(re)?;
+        let names: Vec<String> = parse(src).map(|all| all.into_iter().map(|f| f.name).collect()).unwrap_or_default();
+        let f = from_regex(&r, &fresh(&names, "ER"));
+        Ok(json!({ "name": f.name, "text": format!("-- {re}\n{}", print(&f)) }))
+    })())
+}
+
+/// AFN → expressió regular. `{"equations": [...], "regex"}`.
+#[wasm_bindgen]
+pub fn fa_to_regex(src: &str, a: &str) -> String {
+    fa_json((|| {
+        let all = crate::automata::parse(src)?;
+        let (eqs, re) = crate::automata::to_regex(find(&all, a)?);
+        Ok(json!({ "equations": eqs, "regex": re.to_string() }))
+    })())
+}
+
+/// Simulació sobre `w`: `{"rows": [{"states": [índexs], "set", "rest"}], "accepted"}`.
+#[wasm_bindgen]
+pub fn fa_trace(src: &str, a: &str, w: &str) -> String {
+    fa_json((|| {
+        let all = crate::automata::parse(src)?;
+        let f = find(&all, a)?;
+        if let Some(c) = w.chars().find(|c| !f.alphabet.contains(c)) {
+            return Err(format!("'{c}' no és de l'alfabet de '{a}'"));
+        }
+        let rows: Vec<Value> = f
+            .trace(w)
+            .iter()
+            .map(|(s, rest)| json!({ "states": s, "set": f.set_name(s), "rest": rest }))
+            .collect();
+        Ok(json!({ "rows": rows, "accepted": f.accepts(w), "deterministic": f.is_deterministic() }))
+    })())
+}
+
+/// AFD → programa (tema 5). `{"code"}`.
+#[wasm_bindgen]
+pub fn fa_to_program(src: &str, a: &str) -> String {
+    fa_json((|| {
+        let all = crate::automata::parse(src)?;
+        Ok(json!({ "code": crate::automata::to_program(find(&all, a)?)? }))
+    })())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
