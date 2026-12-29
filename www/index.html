@@ -112,9 +112,9 @@
   .inputs-area { padding: 6px 14px 12px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; }
   .input-row { display: flex; align-items: center; gap: 8px; }
   .input-row label { font: 600 .8rem var(--mono); min-width: 56px; }
-  .input-row input { flex: 1; }
+  .input-row input { flex: 1; min-width: 0; }
   .vec-type { font-size: .7rem; color: var(--dim); min-width: 44px; }
-  .dec-btn { padding: 2px 7px; font: .7rem var(--mono); color: var(--dim); }
+  .dec-btn { white-space: nowrap; padding: 2px 7px; font: .7rem var(--mono); color: var(--dim); }
   .number { margin-left: 12px; font: .8rem var(--mono); color: var(--text); }
 
   /* ── Vectors ── */
@@ -166,7 +166,7 @@
   .limit-wrap input { width: 90px; }
   .step-counter { margin-left: auto; font-family: var(--mono); }
 
-  .credit { padding: 4px 16px 6px; font-size: .7rem; color: var(--dim); text-align: right; background: var(--surf); }
+  .credit { padding: 4px 16px 6px; font-size: .7rem; color: var(--dim); text-align: center; background: var(--surf); }
 
   /* ── Mode lot (tema 4) ── */
   body.batch .run-only, body:not(.batch) .batch-only { display: none !important; }
@@ -195,6 +195,29 @@
   .tn-line { stroke: var(--accent); stroke-width: 2; fill: none; }
   .tn-pt { fill: var(--accent); }
   .tn-inf { fill: var(--bad); }
+
+  /* ── Pantalles estretes: una sola columna i la pàgina fa scroll ── */
+  @media (max-width: 900px) {
+    body { height: auto; min-height: 100vh; overflow: visible; }
+    header { flex-wrap: wrap; row-gap: 8px; }
+    .main { grid-template-columns: minmax(0, 1fr); overflow: visible; }
+    .left-col, .right-col { overflow: visible; }
+    .panel.grow { flex: none; height: 60vh; }
+    .panel.grow.batch-only { height: auto; }
+    .batch-out { grid-template-columns: 1fr; }
+    .b-worst, .b-scroll.all { max-height: 50vh; }
+    footer { position: sticky; bottom: 0; z-index: 1; flex-wrap: wrap; }
+    .speed-wrap, .limit-wrap { margin-left: 0; }
+  }
+  @media (max-width: 600px) {
+    /* iOS amplia la pàgina en enfocar camps de menys de 16px */
+    input, select, textarea, #code, #fa-code { font-size: 16px; }
+    .line-nums { font-size: 16px; }
+    .main { padding: 0 8px 8px; gap: 8px; }
+    .vec-type { display: none; }
+    footer { padding: 8px; gap: 6px; }
+    .left-col, .right-col { gap: 8px; }
+  }
 
   /* ── Autòmats ── */
   .fa-ops, .fa-sim { padding: 6px 14px 12px; display: flex; flex-direction: column; gap: 8px; font-size: .78rem; color: var(--dim); overflow-y: auto; }
