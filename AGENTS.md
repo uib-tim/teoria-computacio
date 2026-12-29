@@ -4,9 +4,6 @@ Aplicació web estàtica, desplegada a GitHub Pages, per executar pas a pas els
 programes i autòmats de l'assignatura **21710 Teoria de la Computació (UIB)**.
 Els usuaris són alumnes de 2n d'Enginyeria Informàtica i el professor.
 
-- Referència d'interfície i comportament: `original/multivec-interpreter.html` (JS, un sol fitxer).
-- Font de veritat de la semàntica: els apunts a `apunts/*.pdf`. Si l'original JS i els apunts
-  no coincideixen, **manen els apunts**. Per llegir-los: `pdftotext -layout fitxer.pdf -`.
 - Idioma de la interfície i dels missatges d'error: **català**. Codi i identificadors: anglès.
 
 ## Arquitectura
