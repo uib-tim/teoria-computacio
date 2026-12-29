@@ -164,6 +164,10 @@ fn stmt(x: &mut Expander, s: &Stmt, map: &HashMap<String, String>) -> Result<Stm
             line: *line,
             end_line: *end_line,
         },
+        Stmt::Branch { blocks, end_line } => Stmt::Branch {
+            blocks: blocks.iter().map(|(l, b)| Ok((*l, x.block(b, map)?))).collect::<Result<_, String>>()?,
+            end_line: *end_line,
+        },
         Stmt::Push { stack, term: t, line } => {
             Stmt::Push { stack: rename(map, stack, *line)?, term: term(map, t, *line)?, line: *line }
         }

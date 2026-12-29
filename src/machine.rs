@@ -94,86 +94,109 @@ pub struct Machine {
     pub history: Vec<Config>,
 }
 
-impl Machine {
-    /// `inputs[j]` és la paraula del vector d'entrada j-èsim, un símbol per caràcter.
-    pub fn new(prog: Compiled, inputs: &[&str]) -> Result<Self, String> {
-        if inputs.len() != prog.n_inputs {
-            return Err(format!("El programa té {} vectors d'entrada, però s'han donat {}", prog.n_inputs, inputs.len()));
+/// Configuració inicial `(1, w1, 1, ..., λ, 1, 0)`. `inputs[j]` és la paraula del vector
+/// d'entrada j-èsim, un símbol per caràcter.
+pub fn initial(prog: &Compiled, inputs: &[&str]) -> Result<Config, String> {
+    if inputs.len() != prog.n_inputs {
+        return Err(format!("El programa té {} vectors d'entrada, però s'han donat {}", prog.n_inputs, inputs.len()));
+    }
+    let mut tapes = Vec::new();
+    for (j, w) in inputs.iter().enumerate() {
+        if let Some(c) = w.chars().find(|c| c.to_string() == BLANK || c.is_whitespace()) {
+            return Err(format!("L'entrada de '{}' no pot contenir '{c}'", prog.vectors[j]));
         }
-        let mut tapes = Vec::new();
-        for (j, w) in inputs.iter().enumerate() {
-            if let Some(c) = w.chars().find(|c| c.to_string() == BLANK || c.is_whitespace()) {
-                return Err(format!("L'entrada de '{}' no pot contenir '{c}'", prog.vectors[j]));
+        tapes.push(Tape { cells: w.chars().map(String::from).collect(), ptr: 1, fixed: false });
+    }
+    for v in prog.n_inputs..prog.vectors.len() {
+        tapes.push(Tape { cells: vec![], ptr: 1, fixed: prog.is_symbol(v) });
+    }
+    let stack = prog.stack.as_ref().map(|_| vec![]);
+    Ok(Config { n: 1, tapes, stack, r: "0".into() })
+}
+
+pub fn status(prog: &Compiled, c: &Config) -> Status {
+    match prog.lines[c.n - 1] {
+        Line::End => match c.r.as_str() {
+            "1" => Status::Accepted,
+            ERROR => Status::Error,
+            _ => Status::Rejected,
+        },
+        _ => Status::Running,
+    }
+}
+
+/// Totes les C' amb C ⊢ C': cap a `fi`, m a `ramificar` (tema 3), una a la resta.
+pub fn successors(prog: &Compiled, c: &Config) -> Vec<Config> {
+    match &prog.lines[c.n - 1] {
+        Line::End => return vec![],
+        Line::Branch { starts } => {
+            return starts.iter().map(|&n| Config { n, ..c.clone() }).collect();
+        }
+        _ => {}
+    }
+    let mut c = c.clone();
+    let mut next = c.n + 1;
+    let n_f = prog.n_f();
+    // Error (esquerra a la casella 0, o pila buida): (nF, ..., e).
+    let mut fail = |c: &mut Config| {
+        c.r = ERROR.into();
+        next = n_f;
+    };
+    match &prog.lines[c.n - 1] {
+        Line::Right(v) => c.tapes[*v].ptr += 1,
+        Line::Left(v) => {
+            if c.tapes[*v].ptr == 0 {
+                fail(&mut c);
+            } else {
+                c.tapes[*v].ptr -= 1;
             }
-            tapes.push(Tape { cells: w.chars().map(String::from).collect(), ptr: 1, fixed: false });
         }
-        for v in prog.n_inputs..prog.vectors.len() {
-            tapes.push(Tape { cells: vec![], ptr: 1, fixed: prog.is_symbol(v) });
+        Line::Write(target, t) => match (eval(&c, t), target) {
+            (None, _) => fail(&mut c),
+            (Some(val), None) => c.r = val,
+            (Some(val), Some(v)) => c.tapes[*v].write(&val),
+        },
+        Line::If { cond, on_false } | Line::While { cond, on_false } => match holds(&c, cond) {
+            None => fail(&mut c),
+            Some(false) => next = *on_false,
+            Some(true) => {}
+        },
+        Line::Push(t) => match eval(&c, t) {
+            None => fail(&mut c),
+            Some(val) => c.stack.as_mut().unwrap().push(val),
+        },
+        Line::Pop => {
+            if c.stack.as_mut().unwrap().pop().is_none() {
+                fail(&mut c);
+            }
         }
-        let stack = prog.stack.as_ref().map(|_| vec![]);
-        let config = Config { n: 1, tapes, stack, r: "0".into() };
+        Line::PushWord(w) => c.stack.as_mut().unwrap().extend(w.iter().rev().cloned()),
+        Line::Else { to } | Line::EndWhile { to } | Line::Amb { to } => next = *to,
+        Line::EndIf | Line::EndBranch => {}
+        Line::End | Line::Branch { .. } => unreachable!(),
+    }
+    c.n = next;
+    vec![c]
+}
+
+impl Machine {
+    /// Màquina determinista. Per a programes amb `ramificar`, vegeu `nondet::Tree`.
+    pub fn new(prog: Compiled, inputs: &[&str]) -> Result<Self, String> {
+        if prog.is_nondeterministic() {
+            return Err("El programa és indeterminista (té ramificar)".into());
+        }
+        let config = initial(&prog, inputs)?;
         Ok(Machine { prog, config, history: vec![] })
     }
 
     pub fn status(&self) -> Status {
-        match self.prog.lines[self.config.n - 1] {
-            Line::End => match self.config.r.as_str() {
-                "1" => Status::Accepted,
-                ERROR => Status::Error,
-                _ => Status::Rejected,
-            },
-            _ => Status::Running,
-        }
+        status(&self.prog, &self.config)
     }
 
     /// Un pas C ⊢ C'. Retorna `false` si ja estava aturat (a `fi` no hi ha C').
     pub fn step(&mut self) -> bool {
-        if self.status() != Status::Running {
-            return false;
-        }
-        self.history.push(self.config.clone());
-        let n_f = self.prog.n_f();
-        let c = &mut self.config;
-        let mut next = c.n + 1;
-        // Error (esquerra a la casella 0, o pila buida): (nF, ..., e).
-        let mut fail = |c: &mut Config| {
-            c.r = ERROR.into();
-            next = n_f;
-        };
-        match &self.prog.lines[c.n - 1] {
-            Line::Right(v) => c.tapes[*v].ptr += 1,
-            Line::Left(v) => {
-                if c.tapes[*v].ptr == 0 {
-                    fail(c);
-                } else {
-                    c.tapes[*v].ptr -= 1;
-                }
-            }
-            Line::Write(target, t) => match (eval(c, t), target) {
-                (None, _) => fail(c),
-                (Some(val), None) => c.r = val,
-                (Some(val), Some(v)) => c.tapes[*v].write(&val),
-            },
-            Line::If { cond, on_false } | Line::While { cond, on_false } => match holds(c, cond) {
-                None => fail(c),
-                Some(false) => next = *on_false,
-                Some(true) => {}
-            },
-            Line::Push(t) => match eval(c, t) {
-                None => fail(c),
-                Some(val) => c.stack.as_mut().unwrap().push(val),
-            },
-            Line::Pop => {
-                if c.stack.as_mut().unwrap().pop().is_none() {
-                    fail(c);
-                }
-            }
-            Line::PushWord(w) => c.stack.as_mut().unwrap().extend(w.iter().rev().cloned()),
-            Line::Else { to } | Line::EndWhile { to } => next = *to,
-            Line::EndIf => {}
-            Line::End => unreachable!(),
-        }
-        c.n = next;
+        let Some(next) = successors(&self.prog, &self.config).pop() else { return false };
+        self.history.push(std::mem::replace(&mut self.config, next));
         true
     }
 

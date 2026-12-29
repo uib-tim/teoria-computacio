@@ -31,6 +31,12 @@ pub enum Line {
     EndIf,
     While { cond: CCond, on_false: usize },
     EndWhile { to: usize },
+    /// `ramificar`: un successor per branca, a la primera línia de cada Sj (o al
+    /// `framificar` si Sj és buit).
+    Branch { starts: Vec<usize> },
+    /// `amb`: salta al `framificar`.
+    Amb { to: usize },
+    EndBranch,
     Push(CTerm),
     Pop,
     PushWord(Vec<String>),
@@ -55,6 +61,9 @@ pub struct Compiled {
 impl Compiled {
     pub fn n_f(&self) -> usize {
         self.lines.len()
+    }
+    pub fn is_nondeterministic(&self) -> bool {
+        self.lines.iter().any(|l| matches!(l, Line::Branch { .. }))
     }
     pub fn is_symbol(&self, v: usize) -> bool {
         v >= self.vectors.len() - self.n_symbols
@@ -260,6 +269,28 @@ fn block(c: &mut Compiled, b: &[Stmt], d: usize) -> Result<(), String> {
                 let end = emit(c, Line::EndWhile { to: at }, *end_line, d, "fmentre".into());
                 if let Line::While { on_false: f, .. } = &mut c.lines[at - 1] {
                     *f = end + 1;
+                }
+            }
+            Stmt::Branch { blocks, end_line } => {
+                let mut heads = Vec::new(); // (posició de ramificar/amb, el bloc és buit?)
+                let mut at = 0;
+                for (j, (l, b)) in blocks.iter().enumerate() {
+                    let head = if j == 0 {
+                        emit(c, Line::Branch { starts: vec![] }, *l, d, "ramificar".into())
+                    } else {
+                        emit(c, Line::Amb { to: 0 }, *l, d, "amb".into())
+                    };
+                    if j == 0 {
+                        at = head;
+                    }
+                    heads.push((head, b.is_empty()));
+                    block(c, b, d + 1)?;
+                }
+                let end = emit(c, Line::EndBranch, *end_line, d, "framificar".into());
+                let starts = heads.iter().map(|&(h, empty)| if empty { end } else { h + 1 }).collect();
+                c.lines[at - 1] = Line::Branch { starts };
+                for &(h, _) in &heads[1..] {
+                    c.lines[h - 1] = Line::Amb { to: end };
                 }
             }
             Stmt::Push { stack, term: t, line } => {

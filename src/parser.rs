@@ -45,6 +45,9 @@ pub enum Stmt {
     Call { name: String, args: Vec<Arg>, line: usize },
     Push { stack: String, term: Term, line: usize },
     Pop { stack: String, line: usize },
+    /// `ramificar S1 amb ... amb Sm framificar` (tema 3). `blocks[j].0` és la línia de
+    /// `ramificar` (j = 0) o de l'`amb` que obre Sj.
+    Branch { blocks: Vec<(usize, Vec<Stmt>)>, end_line: usize },
     /// `empilar_par(pila, γ1…γn)`: empila γn, …, γ1 (γ1 queda al cim).
     PushWord { stack: String, word: Vec<String>, line: usize },
 }
@@ -189,7 +192,7 @@ impl Parser {
 
     fn block(&mut self) -> Result<Vec<Stmt>, String> {
         let mut v = Vec::new();
-        while !(self.is_kw("fi") || self.is_kw("si_no") || self.is_kw("fsi") || self.is_kw("fmentre"))
+        while !["fi", "si_no", "fsi", "fmentre", "amb", "framificar"].iter().any(|k| self.is_kw(k))
             && *self.peek() != Tok::Eof
         {
             v.push(self.stmt()?);
@@ -265,6 +268,15 @@ impl Parser {
                 };
                 let end_line = self.kw("fsi")?;
                 Stmt::If { cond, then, els, line, end_line }
+            }
+            "ramificar" => {
+                let mut blocks = vec![(line, self.block()?)];
+                while self.is_kw("amb") {
+                    let l = self.kw("amb")?;
+                    blocks.push((l, self.block()?));
+                }
+                let end_line = self.kw("framificar")?;
+                Stmt::Branch { blocks, end_line }
             }
             "mentre" => {
                 let cond = self.cond()?;
