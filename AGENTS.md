@@ -1,0 +1,210 @@
+# AGENTS.md — Simulador de Teoria de la Computació (Rust + WebAssembly)
+
+Aplicació web estàtica, desplegada a GitHub Pages, per executar pas a pas els
+programes i autòmats de l'assignatura **21710 Teoria de la Computació (UIB)**.
+Els usuaris són alumnes de 2n d'Enginyeria Informàtica i el professor.
+
+- Referència d'interfície i comportament: `original/multivec-interpreter.html` (JS, un sol fitxer).
+- Font de veritat de la semàntica: els apunts a `apunts/*.pdf`. Si l'original JS i els apunts
+  no coincideixen, **manen els apunts**. Per llegir-los: `pdftotext -layout fitxer.pdf -`.
+- Idioma de la interfície i dels missatges d'error: **català**. Codi i identificadors: anglès.
+
+## Arquitectura
+
+```
+Cargo.toml          una sola crate: `turing` (lib, crate-type = ["cdylib", "rlib"])
+src/
+  lexer.rs          tokens del llenguatge de programes
+  parser.rs         AST (diversos `programa ... fi` per fitxer)
+  expand.rs         expansió de crides a subprogrames (inlining)
+  compile.rs        AST → llista de línies numerades com als apunts
+  machine.rs        configuració, pas de derivació (⊢), història per desfer
+  nondet.rs         execució indeterminista (arbre de fils)
+  automata.rs       AFD/AFN: format de text, simulació, construccions
+  regex.rs          expressions regulars ↔ autòmats
+  wasm.rs           API wasm-bindgen (només `#[cfg(target_arch = "wasm32")]`)
+tests/              tests d'integració amb els exemples dels apunts
+www/
+  index.html        UI (HTML/CSS portat de l'original), JS mínim de pegament
+  examples/*.tc     exemples dels apunts, carregables des d'un desplegable
+.github/workflows/pages.yml
+```
+
+Regles:
+- Tota la lògica (parsing, semàntica, autòmats) és Rust i es pot provar amb `cargo test`
+  sense wasm. El JS només pinta l'estat i crida l'API; no hi posis semàntica.
+- Dependències permeses: `wasm-bindgen`, `serde`, `serde_json`. Res més sense una raó clara
+  (res de frameworks UI, res de bundlers, res de npm).
+- L'API wasm retorna JSON (`String`) amb l'estat sencer a pintar; la màquina viu a Rust
+  (`#[wasm_bindgen] struct Session` amb `load(src)`, `set_inputs`, `step`, `undo`, `reset`,
+  `run(max_steps)`, `state_json()`).
+- Mantén l'estètica de l'original (paleta, tipografia JetBrains Mono, panells: codi,
+  entrades, cintes, derivació, barra de botons Pas/Executar/Pausa/Desfer/Reiniciar/velocitat).
+
+## Build i desplegament
+
+```
+cargo test
+wasm-pack build --target web --out-dir www/pkg --release
+python3 -m http.server -d www      # prova local
+```
+
+`pages.yml`: a cada push a `main`, instal·la Rust estable + target `wasm32-unknown-unknown`
++ `wasm-pack`, executa `cargo test`, construeix a `www/pkg`, i publica `www/` amb
+`actions/upload-pages-artifact` + `actions/deploy-pages`. Totes les rutes de `www/` han de ser
+relatives (el lloc es serveix sota `/<repo>/`). `www/pkg` no es versiona (`.gitignore`).
+
+## El llenguatge de programes (temes 2, 3, 4, 10)
+
+### Lèxic
+- Paraules clau: `programa fi dreta esquerra escriure llegir accepta si llavors si_no fsi
+  mentre fer fmentre ramificar amb framificar vector simbol tipus_pila empilar desempilar
+  empilar_par cim buida`. Els connectors `i o no dins` **no** són reservats (el tema 4 declara
+  `i:vector`): es reconeixen només pel context, dins d'una condició.
+- `si_no` s'escriu amb guió baix. **No** acceptis `si no` separat: xoca amb `si no buida(pila)`.
+- `ent` **no** és paraula clau: és un nom de vector qualsevol.
+- Comentaris: `--` fins a final de línia.
+- Un enter al principi d'una línia és un número de línia copiat de les transparències: ignora'l.
+- Operadors: `=`, `/=`, `(`, `)`, `,`, `:`, `{`, `}`.
+- Símbols de l'alfabet Γ: qualsevol caràcter sol que no sigui espai ni puntuació reservada
+  (`0 1 2 # $ & * [ ] @ + a b A Z ...`) o un identificador (`p0`, `q_10`, `S`).
+  En posició de terme, un identificador que no és un vector/variable declarat és un símbol.
+
+### Sintaxi (gramàtica dels apunts, estesa)
+```
+Fitxer  → Prog+                          -- el principal és el que tria l'usuari (per defecte, el darrer)
+Prog    → programa nom(v1,...,vh) Decl* Bloc fi
+Decl    → noms : vector | noms : simbol | pila : tipus_pila
+Bloc    → Ins*
+Ins     → dreta(v) | esquerra(v) | escriure(v, Term) | escriure(accepta, Term)
+        | si Cond llavors Bloc [si_no Bloc] fsi
+        | mentre Cond fer Bloc fmentre
+        | ramificar Bloc (amb Bloc)* framificar          -- tema 3
+        | empilar(pila, Term) | desempilar(pila) | empilar_par(pila, paraula)   -- tema 10
+        | nomprog(arg1,...,argh)                         -- crida
+Cond    → Term = Term | Term /= Term | buida(pila) | Term dins {s1,...,sn}
+        | no Cond | Cond i Cond | Cond o Cond | (Cond)   -- precedència: no > i > o
+Term    → símbol | llegir(v) | llegir(accepta) | cim(pila)
+```
+Les condicions compostes (`i`, `o`, `no`, `dins`) els apunts les introdueixen per als
+autòmats amb pila; accepta-les a tot arreu.
+
+### Numeració de línies
+Com als apunts: es numera, consecutivament des d'1, cada línia encapçalada per una
+instrucció o per `si_no`, `fsi`, `fmentre`, `amb`, `framificar`, `fi`. L'encapçalament i les
+declaracions no es numeren. `nF` = posició de `fi`. Els números que surten a les derivacions
+són aquests. Mostra al costat de l'editor el **programa expandit** (amb les crides ja
+substituïdes) amb la seva numeració, i ressalta la línia actual.
+
+### Configuracions (format exacte de la derivació)
+- Un vector: `(n, α, i, r)`. Multivector: `(n, α1, i1, ..., αk, ik, r)` en l'ordre de declaració
+  (primer els d'entrada). Amb pila: `(n, α, i, p, r)`. Variables `simbol`: després dels vectors.
+- `α` sense els `#` finals; paraula buida = `λ`. Pila de baix a dalt, cim a la dreta (`Zhg`, cim `g`).
+- Configuració inicial: `(1, w1, 1, ..., wh, 1, λ, 1, ..., λ, 1, 0)`; pila buida; variables a `#`.
+- Cada pas es mostra `C ⊢ C'` i hi ha comptador de passos (tema 4: el temps és el nombre de passos).
+
+### Semàntica de ⊢ (apunts tema 2, 3, 10)
+- Casella 0 de cada vector sempre conté `#` i no es pot modificar; `escriure` amb `i = 0` no fa res.
+- `escriure(v,t)` amb `i > |α|`: omple amb `#` fins a `i-1` i escriu `t` a la casella `i`.
+- `llegir(v)` amb `i = 0` o `i > |α|` val `#`.
+- `esquerra(v)` amb `i = 0` → `(nF, α, 0, e)`: error. **L'original JS s'atura on és; els apunts
+  salten a `nF` amb `accepta = e`. Fes-ho com els apunts.**
+- `si E llavors`: si E és fals salta a la línia següent a `si_no`, o al `fsi` si no n'hi ha.
+  `si_no` → salta al seu `fsi`. `fsi` → `n+1`.
+- `mentre E fer`: si E és fals salta a `s+1`, on `s` és el seu `fmentre`. `fmentre` → torna al `mentre`.
+- `fi`: no hi ha cap C'. Resultat: `r = 1` accepta; `r = e` error (no és aturada legítima); altre → rebutja.
+- Pila: `desempilar` o `cim` amb pila buida → `(nF, α, i, p, e)`. `empilar_par(pila, γ1…γn)` empila
+  `γn, …, γ1` (γ1 queda al cim); la paraula es parteix per caràcters.
+- Variable `x : simbol`: es llegeix/escriu amb `llegir(x)`/`escriure(x,t)`; és un vector d'una casella
+  amb punter fix a 1 (`dreta`/`esquerra` sobre ella → error de compilació). Així es pot passar com a
+  argument a rutines com `estat_seg(ent, estat)`.
+- Si es declara `pila`, valida les restriccions d'autòmat amb pila (només `llegir(ent)` i `dreta(ent)`
+  sobre l'entrada, un sol vector d'entrada) i mostra-les com a **avís**, no com a error.
+- Límit de passos configurable (per defecte 100 000): si s'arriba, estat «no s'atura (límit)».
+  Si una configuració es repeteix exactament en un programa determinista, digues «bucle infinit detectat».
+
+### Crides a subprogrames (tema 2)
+`rutina1(v1,...,vh)` **no** és una crida en temps d'execució: és substituir-la, abans d'executar,
+pel bloc principal de `rutina1`, canviant els paràmetres `x1..xh` per `v1..vh` (per referència) i
+reanomenant els vectors interns de `rutina1` si xoquen amb noms del que crida; aquests interns
+passen a ser vectors interns del programa expandit. `accepta` és compartida. Recursió → error.
+Si un argument és un terme (`estat_seg(estat, llegir(ent))`, tema 5), crea un vector intern nou
+`_argN` i insereix `escriure(_argN, terme)` abans del bloc inlined.
+
+### Indeterminisme (tema 3)
+`ramificar S1 amb ... amb Sm framificar`: des de C hi ha `m` successors `(nj, α, i, r)`, `nj` = primera
+línia de `Sj` (o el `framificar` si `Sj` és buit). `amb` → salta al `framificar`; `framificar` → `n+1`.
+- Execució en amplada (BFS) de tots els fils; s'accepta si **algun** fil arriba a `(nF, …, 1)`.
+- UI: arbre de derivació (cada node una configuració), clic a un fil per veure'n les cintes;
+  límits de fils i de profunditat configurables. El mode pas a pas avança un nivell de l'arbre.
+
+### Números (tema 2)
+`<n>` = binari de `n` amb el bit menys significatiu primer (`<54> = 011011`, `<0> = λ`).
+A cada camp d'entrada, opció «decimal → <n>»; en aturar-se, mostra també el valor decimal del
+primer vector (aplicació computada: ha d'acabar a `(nF, <y>, 1, ..., 1)`; avisa si el punter no és aparcat).
+
+## Autòmats finits (temes 5–9)
+
+Segona pestanya, «Autòmats». Format de text:
+```
+automat A
+estats: q0 q1 q2
+alfabet: a b
+inicials: q0            -- més d'un ⇒ AFN
+finals: q2
+q0 a -> q0
+q0 b -> q1 q2           -- més d'un destí ⇒ AFN; transició absent ⇒ estat pou implícit
+```
+- Simulació pas a pas: AFD amb configuracions `(q, w) ⊢ (p, w')`; AFN amb el conjunt d'estats actius
+  a cada pas (i l'arbre de càlculs, opcional). Els AFN dels apunts **no** tenen transicions λ.
+- Diagrama: SVG generat a Rust (estats en cercle, inicial amb fletxa, finals amb doble cercle).
+- Construccions (tema 6–7): determinització (subconjunts, només estats accessibles), complementari
+  (completa primer), unió, intersecció (producte), concatenació, estrella de Kleene, transposició.
+  El resultat apareix com a nou autòmat editable.
+- Expressions regulars (tema 8): sintaxi `λ ∅ a + · *` (accepta també `L`/`0` per λ/∅ i
+  concatenació implícita); expressió → AFN amb la construcció dels apunts; AFN → expressió amb el
+  sistema d'equacions dels significats per l'esquerra i el lema d'Arden.
+- Pont amb els programes: «Exporta com a programa» genera `rec_finits_estats` + `estat_seg` com al
+  tema 5 i l'obre a la pestanya de programes.
+
+## Complexitat (tema 4)
+
+Mode «lot»: executa el programa sobre una llista d'entrades o sobre totes les paraules de Σ*
+fins a longitud `n`. Taula (entrada, |w|, passos, resultat) i gràfic SVG del màxim de passos per
+longitud (t(n) del pitjor cas).
+
+## Exemples i tests
+
+Transcriu des dels PDF (cada un a `www/examples/` i com a test a `tests/`):
+- Tema 2: `zeroperun`, `perdos`, `doblar`, `copiar`. Tema 3: `generar_paraula`.
+- Tema 4: `successor`. Tema 5: `rec_finits_estats` + `estat_seg`.
+- Tema 10: `rec_anbn`, `rec_w2wt`, `recExpressio`, `rec_L` + `estat_seg`.
+- Tests clau:
+  - `zeroperun` amb `101`: la derivació ha de coincidir **exactament** amb la de la transparència
+    (`(1,101,1,0) ⊢ (2,101,1,0) ⊢ … ⊢ (24,111,1,1)`), excepte una línia que la transparència
+    repeteix per error (vegeu `tests/tema2.rs`).
+  - `zeroperun` amb `111`: no s'atura (arriba al límit).
+  - `successor`: 7n + 9 passes segons el tema 4, comptant la instrucció `fi`; és a dir 7n + 8 passos ⊢
+    (n = nombre d'1 inicials). El comptador de la UI mostra passos ⊢.
+  - `rec_anbn`: accepta `λ`, `ab`, `aabb`; rebutja `aab`, `ba`.
+  - Indeterminisme: unió amb `ramificar` accepta si qualsevol branca accepta.
+  - Error: `esquerra(ent)` a la casella 0 → configuració `(nF, α, 0, e)`.
+  - Autòmats: AFN → AFD accepta el mateix que l'AFN sobre totes les paraules fins a longitud 6.
+
+## Ordre de feina
+
+1. Lexer, parser, compile, machine per a programes d'un i diversos vectors + tests del tema 2.
+2. `wasm.rs` + `www/index.html` portant la UI de l'original; desplegament a Pages funcionant.
+3. Crides a subprogrames i fitxers amb diversos programes; programa expandit a la UI.
+4. Pila, variables `simbol`, condicions compostes (tema 10).
+5. Indeterminisme amb arbre de fils (tema 3).
+6. Autòmats finits, construccions i expressions regulars (temes 5–8).
+7. Mode lot / complexitat (tema 4).
+
+Cada fase acaba amb `cargo test` en verd i la pàgina provada al navegador.
+
+## Fora d'abast (de moment)
+
+Gramàtiques incontextuals i arbres de derivació (tema 1), verificació amb assercions
+(temes 9 i 11) i codificació `<P>` de programes (tema 2). Les assercions dels apunts es poden
+escriure com a comentaris `--`.

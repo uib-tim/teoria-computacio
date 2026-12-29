@@ -1,0 +1,26 @@
+-- Tema 2. Reconeix 1*01*
+programa zeroperun(ent)
+1 mentre llegir(ent)=1 fer
+2   dreta(ent)
+3 fmentre
+4 mentre llegir(ent)=# fer
+5   dreta(ent)
+6 fmentre
+7 si llegir(ent)=0 llavors
+8   escriure(ent,1)
+9   dreta(ent)
+10 fsi
+11 mentre llegir(ent)=1 fer
+12   dreta(ent)
+13 fmentre
+14 si llegir(ent)=# llavors
+15   esquerra(ent)
+16 fsi
+17 mentre llegir(ent)=1 fer
+18   esquerra(ent)
+19 fmentre
+20 si llegir(ent)=# llavors
+21   dreta(ent)
+22   escriure(accepta,1)
+23 fsi
+24 fi
