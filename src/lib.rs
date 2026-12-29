@@ -1,4 +1,5 @@
 pub mod automata;
+pub mod batch;
 pub mod compile;
 pub mod expand;
 pub mod lexer;

@@ -232,6 +232,51 @@ impl Session {
     }
 }
 
+// ── Mode lot (tema 4) ──
+
+/// Executa el programa sobre una llista d'entrades (`alphabet` buit; vegeu
+/// `batch::parse_list`) o sobre totes les paraules de Σ* de longitud ≤ `n`
+/// (`alphabet`: símbols separats per espais o comes). `budget` és el límit de passos (de
+/// configuracions, en un programa indeterminista) de cada execució.
+/// `{"error"}` o `{"rows": [{inputs, len, steps|null, result}], "worst": [{n, steps|null}], "svg"}`.
+#[wasm_bindgen]
+pub fn batch(src: &str, main: &str, list: &str, alphabet: &str, n: usize, budget: usize) -> String {
+    fa_json(batch_value(src, main, list, alphabet, n, budget))
+}
+
+fn batch_value(src: &str, main: &str, list: &str, alphabet: &str, n: usize, budget: usize) -> Result<Value, String> {
+    use crate::batch;
+    let (prog, _) = crate::load_main(src, main)?;
+    let inputs = if alphabet.trim().is_empty() {
+        batch::parse_list(list, prog.n_inputs)?
+    } else {
+        let sigma: Vec<String> = alphabet.split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty()).map(String::from).collect();
+        batch::all_words(&sigma, prog.n_inputs, n)?
+    };
+    let mut runs = vec![];
+    for w in &inputs {
+        let w: Vec<&str> = w.iter().map(String::as_str).collect();
+        runs.push(batch::run(&prog, &w, budget.max(1))?);
+    }
+    let rows: Vec<Value> = runs
+        .iter()
+        .map(|r| {
+            let inputs: Vec<&str> = r.inputs.iter().map(|w| if w.is_empty() { "λ" } else { w }).collect();
+            let result = match r.result {
+                Status::Accepted => "accepted",
+                Status::Rejected => "rejected",
+                Status::Error => "error",
+                Status::Running => "limit",
+            };
+            json!({ "inputs": inputs.join(", "), "len": r.len, "steps": r.steps, "result": result })
+        })
+        .collect();
+    let worst = batch::worst(&runs);
+    let svg = batch::chart(&worst);
+    let worst: Vec<Value> = worst.iter().map(|(n, t)| json!({ "n": n, "steps": t })).collect();
+    Ok(json!({ "rows": rows, "worst": worst, "svg": svg }))
+}
+
 // ── Autòmats finits (pestanya «Autòmats»): funcions sense estat sobre el text ──
 
 fn find<'a>(all: &'a [crate::automata::Fa], name: &str) -> Result<&'a crate::automata::Fa, String> {

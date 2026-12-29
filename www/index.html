@@ -164,6 +164,34 @@
   .limit-wrap input { width: 90px; }
   .step-counter { margin-left: auto; font-family: var(--mono); }
 
+  /* ── Mode lot (tema 4) ── */
+  body.batch .run-only, body:not(.batch) .batch-only { display: none !important; }
+  body.batch #batch-btn { margin-left: auto; }
+  #batch-btn { margin-left: 12px; }
+  #batch-btn.on { color: var(--accent); border-color: var(--accent); }
+  .batch-ctl { padding: 6px 14px 10px; display: flex; flex-direction: column; gap: 8px; font-size: .8rem; color: var(--dim); }
+  .batch-ctl .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .batch-ctl label { display: flex; gap: 6px; align-items: center; color: var(--text); }
+  .batch-ctl textarea { flex: 1; min-width: 200px; font-size: .8rem; border: 1px solid var(--border); border-radius: 6px; padding: 4px 8px; background: var(--surf); color: var(--text); resize: vertical; outline: none; }
+  .batch-ctl textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
+  .batch-out { flex: 1; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 0 16px; padding: 0 14px 12px; min-height: 0; }
+  .b-chart svg { width: 100%; max-height: 260px; }
+  .b-scroll { overflow: auto; min-height: 0; }
+  .b-scroll.all { grid-column: 1 / -1; border-top: 1px solid var(--border); margin-top: 8px; }
+  .b-worst { max-height: 260px; }
+  .batch-out table { border-collapse: collapse; font: .75rem/1.6 var(--mono); width: 100%; }
+  .batch-out th { position: sticky; top: 0; background: var(--surf); color: var(--dim); font: 600 .72rem var(--sans); text-align: right; padding: 4px 10px; }
+  .batch-out td { text-align: right; padding: 1px 10px; border-top: 1px solid var(--surf2); }
+  .batch-out th:first-child, .batch-out td:first-child { text-align: left; }
+  .batch-out tbody tr { cursor: pointer; }
+  .batch-out tbody tr:hover { background: var(--surf2); }
+  .r-accepted { color: var(--ok); } .r-rejected { color: var(--rej); } .r-error { color: var(--bad); } .r-limit { color: var(--warn); }
+  .tn-axis { stroke: var(--faint); fill: none; }
+  .tn-tick { fill: var(--dim); font: 11px var(--mono); }
+  .tn-line { stroke: var(--accent); stroke-width: 2; fill: none; }
+  .tn-pt { fill: var(--accent); }
+  .tn-inf { fill: var(--bad); }
+
   /* ── Autòmats ── */
   .fa-ops, .fa-sim { padding: 6px 14px 12px; display: flex; flex-direction: column; gap: 8px; font-size: .78rem; color: var(--dim); overflow-y: auto; }
   .fa-ops .row, .fa-sim .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -219,7 +247,7 @@
   </div>
 
   <div class="right-col">
-    <div class="panel" style="max-height:320px; flex-shrink:0;">
+    <div class="panel run-only" style="max-height:320px; flex-shrink:0;">
       <div class="panel-hdr">Vectors</div>
       <div class="tapes-area" id="tapes-area"></div>
       <div class="accept-row">
@@ -228,14 +256,35 @@
       </div>
     </div>
 
-    <div class="panel" id="tree-panel" style="max-height:230px; display:none">
+    <div class="panel run-only" id="tree-panel" style="max-height:230px; display:none">
       <div class="panel-hdr">Fils d'execució <span id="tree-info"></span></div>
       <div class="tree-area" id="tree-area"></div>
     </div>
 
-    <div class="panel grow">
+    <div class="panel grow run-only">
       <div class="panel-hdr">Derivació <span id="deriv-info"></span></div>
       <div class="deriv-area" id="deriv-area"></div>
+    </div>
+
+    <div class="panel grow batch-only">
+      <div class="panel-hdr">Complexitat en temps <span>· t(n) = màxim de passos ⊢ entre les entrades de longitud n i tots els fils</span></div>
+      <div class="batch-ctl">
+        <div class="row">
+          <label><input type="radio" name="b-mode" value="all" checked> Totes les paraules de Σ*</label>
+          Σ = <input id="b-sigma" value="0 1" size="8" spellcheck="false">
+          |w| ≤ <input id="b-n" type="number" value="6" min="0" max="30" style="width:64px">
+        </div>
+        <div class="row">
+          <label><input type="radio" name="b-mode" value="list"> Llista</label>
+          <textarea id="b-list" rows="2" spellcheck="false" placeholder="una entrada per línia · vectors separats per comes · λ = paraula buida"></textarea>
+        </div>
+        <div class="row"><button class="primary" id="b-run">Executa el lot</button><span id="b-info"></span></div>
+      </div>
+      <div class="batch-out">
+        <div class="b-chart" id="b-chart"></div>
+        <div class="b-scroll b-worst"><table><thead><tr><th>n</th><th>t(n)</th></tr></thead><tbody id="b-worst"></tbody></table></div>
+        <div class="b-scroll all"><table><thead><tr><th>entrada</th><th>|w|</th><th>passos</th><th>resultat</th></tr></thead><tbody id="b-rows"></tbody></table></div>
+      </div>
     </div>
   </div>
 </div>
@@ -295,18 +344,19 @@
 </div>
 
 <footer class="prog-only">
-  <button id="btn-step">Pas</button>
-  <button class="primary" id="btn-run">Executar</button>
-  <button class="primary" id="btn-pause" hidden>Pausa</button>
-  <button id="btn-undo">Desfer</button>
-  <button id="btn-reset">Reiniciar</button>
-  <div class="speed-wrap">velocitat <input type="range" id="speed" min="1" max="10" value="5"> <span id="speed-val">5</span></div>
-  <div class="limit-wrap" title="En un programa indeterminista, límit de nodes de l'arbre">límit de passos <input type="number" id="limit" min="1" value="100000"></div>
-  <span class="step-counter" id="step-counter"></span>
+  <button class="run-only" id="btn-step">Pas</button>
+  <button class="primary run-only" id="btn-run">Executar</button>
+  <button class="primary run-only" id="btn-pause" hidden>Pausa</button>
+  <button class="run-only" id="btn-undo">Desfer</button>
+  <button class="run-only" id="btn-reset">Reiniciar</button>
+  <div class="speed-wrap run-only">velocitat <input type="range" id="speed" min="1" max="10" value="5"> <span id="speed-val">5</span></div>
+  <div class="limit-wrap" title="En un programa indeterminista, límit de nodes de l'arbre (en el mode lot, de configuracions per entrada)">límit de passos <input type="number" id="limit" min="1" value="100000"></div>
+  <span class="step-counter run-only" id="step-counter"></span>
+  <button id="batch-btn" title="Executa el programa sobre moltes entrades i mostra t(n) (tema 4)">Mode lot</button>
 </footer>
 
 <script type="module">
-import init, { Session, fa_parse, fa_op, fa_from_regex, fa_to_regex, fa_trace, fa_to_program } from './pkg/turing.js';
+import init, { Session, fa_parse, fa_op, fa_from_regex, fa_to_regex, fa_trace, fa_to_program, batch } from './pkg/turing.js';
 
 const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor', 'copiar_i_doblar', 'rec_finits_estats',
   'generar_paraula', 'rec_unio', 'rec_anbn', 'rec_w2wt', 'recExpressio', 'rec_L'];
@@ -397,6 +447,7 @@ function reparse() {
   sel.style.display = info?.programs.length > 1 ? '' : 'none';
   renderExpanded();
   renderInputs();
+  clearBatch();
   resetRun();
   gutter();
 }
@@ -629,6 +680,57 @@ function resetRun() {
   render();
 }
 
+// ── Mode lot (tema 4) ─────────────────────────────────────
+const RESULT = { accepted: 'accepta', rejected: 'rebutja', error: 'error', limit: 'límit' };
+
+function clearBatch() {
+  $('b-chart').replaceChildren();
+  $('b-worst').replaceChildren();
+  $('b-rows').replaceChildren();
+  $('b-info').textContent = '';
+}
+
+function tr(cells, cls) {
+  const r = el('tr');
+  cells.forEach((c, i) => r.append(el('td', i === cells.length - 1 ? cls : '', c)));
+  return r;
+}
+
+function runBatch() {
+  if (!info) return;
+  clearBatch();
+  $('b-info').textContent = 'executant…';
+  // ponytail: s'executa d'un cop al fil principal (la pàgina es bloqueja); un Worker si cal.
+  setTimeout(() => {
+    const all = document.querySelector('input[name=b-mode]:checked').value === 'all';
+    const t0 = performance.now();
+    const r = JSON.parse(batch($('code').value, mainProg, $('b-list').value, all ? $('b-sigma').value || ' ' : '',
+      Math.max(0, parseInt($('b-n').value) || 0), Math.max(1, parseInt($('limit').value) || 100000)));
+    if (r.error) { $('b-info').textContent = '⚠ ' + r.error; return; }
+    $('b-info').textContent = `${r.rows.length} entrades · ${Math.round(performance.now() - t0)} ms`;
+    $('b-chart').innerHTML = r.svg; // SVG generat a Rust, només números
+    $('b-worst').replaceChildren(...r.worst.map(w => tr([w.n, w.steps ?? '∞'], w.steps === null ? 'r-limit' : '')));
+    $('b-rows').replaceChildren(...r.rows.slice(0, MAX_ROWS).map(x => {
+      const row = tr([x.inputs, x.len, x.steps ?? '—', RESULT[x.result]], 'r-' + x.result);
+      row.title = 'Executa aquesta entrada pas a pas';
+      row.onclick = () => {
+        const words = x.inputs.split(', ').map(w => w === 'λ' ? '' : w);
+        info.inputs.forEach((n, i) => document.querySelector(`input[data-vec="${CSS.escape(n)}"]`).value = words[i]);
+        setBatch(false);
+        resetRun();
+      };
+      return row;
+    }));
+    if (r.rows.length > MAX_ROWS) $('b-rows').append(tr([`… i ${r.rows.length - MAX_ROWS} més`, '', '', ''], ''));
+  }, 0);
+}
+
+function setBatch(on) {
+  pause();
+  document.body.classList.toggle('batch', on);
+  $('batch-btn').classList.toggle('on', on);
+}
+
 // ── Connexions ────────────────────────────────────────────
 let parseTimer = null;
 $('code').addEventListener('input', () => { gutter(); clearTimeout(parseTimer); parseTimer = setTimeout(reparse, 300); });
@@ -638,6 +740,10 @@ $('btn-run').onclick = run;
 $('btn-pause').onclick = pause;
 $('btn-undo').onclick = undo;
 $('btn-reset').onclick = resetRun;
+$('batch-btn').onclick = () => setBatch(!document.body.classList.contains('batch'));
+$('b-run').onclick = runBatch;
+$('b-list').oninput = () => { document.querySelector('input[name=b-mode][value=list]').checked = true; };
+for (const id of ['b-sigma', 'b-n']) $(id).oninput = () => { document.querySelector('input[name=b-mode][value=all]').checked = true; };
 $('speed').oninput = () => $('speed-val').textContent = $('speed').value;
 $('limit').onchange = resetRun;
 $('main-prog').onchange = e => { mainProg = e.target.value; reparse(); };
