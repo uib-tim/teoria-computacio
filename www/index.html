@@ -704,7 +704,7 @@ function runBatch() {
   setTimeout(() => {
     const all = document.querySelector('input[name=b-mode]:checked').value === 'all';
     const t0 = performance.now();
-    const r = JSON.parse(batch($('code').value, mainProg, $('b-list').value, all ? $('b-sigma').value || ' ' : '',
+    const r = JSON.parse(batch($('code').value, mainProg, all, $('b-list').value, $('b-sigma').value,
       Math.max(0, parseInt($('b-n').value) || 0), Math.max(1, parseInt($('limit').value) || 100000)));
     if (r.error) { $('b-info').textContent = '⚠ ' + r.error; return; }
     $('b-info').textContent = `${r.rows.length} entrades · ${Math.round(performance.now() - t0)} ms`;

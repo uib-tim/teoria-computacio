@@ -234,24 +234,24 @@ impl Session {
 
 // ── Mode lot (tema 4) ──
 
-/// Executa el programa sobre una llista d'entrades (`alphabet` buit; vegeu
-/// `batch::parse_list`) o sobre totes les paraules de Σ* de longitud ≤ `n`
-/// (`alphabet`: símbols separats per espais o comes). `budget` és el límit de passos (de
+/// Executa el programa sobre una llista d'entrades (vegeu `batch::parse_list`) o, si
+/// `all`, sobre totes les paraules de Σ* de longitud ≤ `n` (`alphabet`: símbols separats per
+/// espais o comes). `budget` és el límit de passos (de
 /// configuracions, en un programa indeterminista) de cada execució.
 /// `{"error"}` o `{"rows": [{inputs, len, steps|null, result}], "worst": [{n, steps|null}], "svg"}`.
 #[wasm_bindgen]
-pub fn batch(src: &str, main: &str, list: &str, alphabet: &str, n: usize, budget: usize) -> String {
-    fa_json(batch_value(src, main, list, alphabet, n, budget))
+pub fn batch(src: &str, main: &str, all: bool, list: &str, alphabet: &str, n: usize, budget: usize) -> String {
+    fa_json(batch_value(src, main, all, list, alphabet, n, budget))
 }
 
-fn batch_value(src: &str, main: &str, list: &str, alphabet: &str, n: usize, budget: usize) -> Result<Value, String> {
+fn batch_value(src: &str, main: &str, all: bool, list: &str, alphabet: &str, n: usize, budget: usize) -> Result<Value, String> {
     use crate::batch;
     let (prog, _) = crate::load_main(src, main)?;
-    let inputs = if alphabet.trim().is_empty() {
-        batch::parse_list(list, prog.n_inputs)?
-    } else {
+    let inputs = if all {
         let sigma: Vec<String> = alphabet.split(|c: char| c.is_whitespace() || c == ',').filter(|s| !s.is_empty()).map(String::from).collect();
         batch::all_words(&sigma, prog.n_inputs, n)?
+    } else {
+        batch::parse_list(list, prog.n_inputs)?
     };
     let mut runs = vec![];
     for w in &inputs {

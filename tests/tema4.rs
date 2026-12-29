@@ -61,13 +61,15 @@ fn several_inputs() {
 #[test]
 fn session_batch_json() {
     let src = example("successor");
-    let v: serde_json::Value = serde_json::from_str(&turing::wasm::batch(&src, "", "", "0 1", 3, 1000)).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&turing::wasm::batch(&src, "", true, "", "0 1", 3, 1000)).unwrap();
     assert_eq!(v["rows"].as_array().unwrap().len(), 15);
     assert_eq!(v["rows"][0]["inputs"], "λ");
     assert_eq!(v["worst"][3]["steps"], 29);
-    let v: serde_json::Value = serde_json::from_str(&turing::wasm::batch(&src, "", "111\nλ", "", 0, 1000)).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&turing::wasm::batch(&src, "", false, "111\nλ", "", 0, 1000)).unwrap();
     assert_eq!(v["rows"][0]["steps"], 29);
     assert_eq!(v["rows"][1]["len"], 0);
-    let v: serde_json::Value = serde_json::from_str(&turing::wasm::batch(&src, "", "", "0 #", 2, 1000)).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&turing::wasm::batch(&src, "", true, "", "0 #", 2, 1000)).unwrap();
     assert!(v["error"].as_str().unwrap().contains("'#'"));
+    let v: serde_json::Value = serde_json::from_str(&turing::wasm::batch(&src, "", true, "", " ", 2, 1000)).unwrap();
+    assert!(v["error"].as_str().unwrap().contains("buit"));
 }
