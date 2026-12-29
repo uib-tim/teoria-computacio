@@ -38,7 +38,7 @@ Regles:
 - L'API wasm retorna JSON (`String`) amb l'estat sencer a pintar; la màquina viu a Rust
   (`Session`: `load(src)`, `set_max_steps`, `start(inputs)`, `steps(k)`, `undo`, `reset`, `state`).
   `steps(k)` retorna només les configuracions noves; el JS les afegeix al panell de derivació.
-- Mantén l'estètica de l'original (paleta, tipografia JetBrains Mono, panells: codi,
+- Disseny minimalista (tema clar/fosc segons el sistema, un sol color d'accent, JetBrains Mono per al codi; panells: codi,
   entrades, cintes, derivació, barra de botons Pas/Executar/Pausa/Desfer/Reiniciar/velocitat).
 
 ## Build i desplegament
