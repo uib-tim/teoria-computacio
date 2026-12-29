@@ -35,6 +35,15 @@ pub enum Stmt {
     Write { target: Var, term: Term, line: usize },
     If { cond: Cond, then: Vec<Stmt>, els: Option<(usize, Vec<Stmt>)>, line: usize, end_line: usize },
     While { cond: Cond, body: Vec<Stmt>, line: usize, end_line: usize },
+    /// `rutina(v1, ..., vh)`: s'expandeix abans d'executar (vegeu expand.rs).
+    Call { name: String, args: Vec<Arg>, line: usize },
+}
+
+#[derive(Debug, Clone)]
+pub enum Arg {
+    Vec(String),
+    /// `llegir(...)` o un símbol: el tema 5 passa `estat_seg(estat, llegir(ent))`.
+    Term(Term),
 }
 
 #[derive(Debug, Clone)]
@@ -213,11 +222,31 @@ impl Parser {
                 let end_line = self.kw("fmentre")?;
                 Stmt::While { cond, body, line, end_line }
             }
+            name if !KEYWORDS.contains(&name) && *self.peek() == Tok::LParen => {
+                self.pos += 1;
+                let mut args = Vec::new();
+                if *self.peek() != Tok::RParen {
+                    args.push(self.arg()?);
+                    while *self.peek() == Tok::Comma {
+                        self.pos += 1;
+                        args.push(self.arg()?);
+                    }
+                }
+                self.expect(Tok::RParen, "')'")?;
+                Stmt::Call { name: word.clone(), args, line }
+            }
             _ => {
                 self.pos -= 1;
                 return self.err("una instrucció");
             }
         })
+    }
+
+    fn arg(&mut self) -> Result<Arg, String> {
+        match self.peek() {
+            Tok::Ident(s) if s != "llegir" => Ok(Arg::Vec(self.name()?)),
+            _ => Ok(Arg::Term(self.term()?)),
+        }
     }
 
     fn cond(&mut self) -> Result<Cond, String> {

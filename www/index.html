@@ -291,6 +291,13 @@
   .status-pill.rejected { color: var(--orange); border-color: var(--orange); background: #ff6b3515; }
   .status-pill.limit    { color: var(--yellow); border-color: var(--yellow); background: #ffd74015; }
   .help { font-size: .6rem; color: var(--dim); padding: 4px; }
+  .view-btn { margin-left: auto; padding: 2px 8px; font-size: .58rem; background: var(--surf3); color: var(--dim); border-color: var(--border); }
+  .view-btn.on { color: var(--cyan); border-color: var(--cyan); }
+  .expanded { flex: 1; overflow: auto; padding: 10px 0; font-size: .72rem; line-height: 1.65; }
+  .expanded .xl { display: flex; white-space: pre; padding-right: 12px; }
+  .expanded .xl .p { color: var(--cyan); min-width: 4ch; text-align: right; padding-right: 12px; user-select: none; }
+  .expanded .xl.hdr { color: var(--dim); }
+  .expanded .xl.cur { background: rgba(0,229,255,.09); box-shadow: inset 2px 0 var(--cyan); }
 </style>
 </head>
 <body>
@@ -301,14 +308,17 @@
   <select id="examples" title="Exemples dels apunts">
     <option value="">— exemples —</option>
   </select>
+  <select id="main-prog" title="Programa principal" style="display:none"></select>
   <span class="status-pill" id="status-pill">INACTIU</span>
 </header>
 
 <div class="main">
   <div class="left-col">
     <div class="panel">
-      <div class="panel-hdr"><span class="dot"></span>Programa <span title="blau: posició als apunts · gris: línia del fitxer">(posició · línia)</span></div>
-      <div class="editor-wrap">
+      <div class="panel-hdr"><span class="dot"></span>Programa <span title="blau: posició als apunts · gris: línia del fitxer">(posició · línia)</span>
+        <button class="view-btn" id="view-btn" title="Mostra el programa amb les crides substituïdes">Expandit</button></div>
+      <div class="expanded" id="expanded" style="display:none"></div>
+      <div class="editor-wrap" id="editor-wrap">
         <div class="line-nums" id="line-nums"><div class="col pos" id="pos-col"></div><div class="col src" id="src-col"></div></div>
         <textarea id="code" spellcheck="false" autocomplete="off"></textarea>
         <div class="hl-overlay" id="hl-overlay"><div class="hl-bar" id="hl-bar" style="display:none"></div></div>
@@ -353,7 +363,7 @@
 <script type="module">
 import init, { Session } from './pkg/turing.js';
 
-const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor'];
+const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor', 'copiar_i_doblar', 'rec_finits_estats'];
 const MAX_ROWS = 1000; // ponytail: només les darreres files al DOM; virtualitzar si cal veure-les totes
 const PILL = { idle: 'INACTIU', running: 'EXECUTANT', accepted: 'ACCEPTA', rejected: 'REBUTJA', error: 'ERROR', limit: 'LÍMIT' };
 
@@ -370,6 +380,8 @@ const s = new Session();
 let info = null;     // resultat de load()
 let state = { status: 'idle' };
 let timer = null;
+let mainProg = '';   // programa principal triat ("" = el darrer)
+let showExpanded = false;
 
 // ── Editor ────────────────────────────────────────────────
 function gutter() {
@@ -386,7 +398,26 @@ function syncScroll() {
   highlight();
 }
 
+function renderExpanded() {
+  const box = $('expanded');
+  box.replaceChildren();
+  if (!info) return;
+  const line = (p, text, cls) => {
+    const d = el('div', 'xl' + (cls ? ' ' + cls : ''));
+    d.append(el('span', 'p', p), el('span', '', text));
+    box.append(d);
+  };
+  info.header.forEach(h => line('', h, 'hdr'));
+  info.text.forEach((t, k) => line(k + 1, t));
+}
+
 function highlight() {
+  const rows = $('expanded').querySelectorAll('.xl:not(.hdr)');
+  $('expanded').querySelector('.cur')?.classList.remove('cur');
+  if (state.status !== 'idle' && rows[state.n - 1]) {
+    rows[state.n - 1].classList.add('cur');
+    if (showExpanded) rows[state.n - 1].scrollIntoView({ block: 'nearest' });
+  }
   const bar = $('hl-bar');
   if (state.status === 'idle') { bar.style.display = 'none'; return; }
   const ta = $('code');
@@ -399,7 +430,8 @@ function highlight() {
 function reparse() {
   pause();
   localStorage.setItem('tc-src', $('code').value);
-  info = JSON.parse(s.load($('code').value));
+  info = JSON.parse(s.load($('code').value, mainProg));
+  if (info.error && mainProg) { mainProg = ''; info = JSON.parse(s.load($('code').value, '')); }
   const err = $('parse-error');
   if (info.error) {
     err.textContent = info.error;
@@ -408,6 +440,11 @@ function reparse() {
   } else {
     err.style.display = 'none';
   }
+  const sel = $('main-prog');
+  sel.replaceChildren(...(info?.programs ?? []).map(n => new Option('principal: ' + n, n)));
+  if (info) sel.value = info.name;
+  sel.style.display = info?.programs.length > 1 ? '' : 'none';
+  renderExpanded();
   renderInputs();
   resetRun();
   gutter();
@@ -490,13 +527,12 @@ function addRows(rows) {
   const area = $('deriv-area');
   area.querySelector('.deriv-empty')?.remove();
   area.querySelector('.current')?.classList.remove('current');
-  const lines = $('code').value.split('\n');
   for (const r of rows) {
     const item = el('div', 'deriv-item');
     item.dataset.k = r.k;
     const body = el('span', 'deriv-body');
     body.append(el('span', 'deriv-arrow', r.k === 0 ? ' ' : '⊢'), el('span', 'deriv-conf', r.config),
-      el('span', 'deriv-instr', `${r.n}: ${(lines[r.src_line - 1] ?? '').replace(/^\s*\d+\s+/, '').trim()}`));
+      el('span', 'deriv-instr', `${r.n}: ${info.text[r.n - 1].trim()}`));
     item.append(el('span', 'deriv-step', r.k), body);
     area.append(item);
   }
@@ -586,10 +622,19 @@ $('btn-undo').onclick = undo;
 $('btn-reset').onclick = resetRun;
 $('speed').oninput = () => $('speed-val').textContent = $('speed').value;
 $('limit').onchange = resetRun;
+$('main-prog').onchange = e => { mainProg = e.target.value; reparse(); };
+$('view-btn').onclick = () => {
+  showExpanded = !showExpanded;
+  $('view-btn').classList.toggle('on', showExpanded);
+  $('expanded').style.display = showExpanded ? '' : 'none';
+  $('editor-wrap').style.display = showExpanded ? 'none' : '';
+  highlight();
+};
 
 for (const name of EXAMPLES) $('examples').append(new Option(name, name));
 async function loadExample(name) {
   $('code').value = await (await fetch(`examples/${name}.tc`)).text();
+  mainProg = '';
   reparse();
 }
 $('examples').onchange = e => { if (e.target.value) loadExample(e.target.value); };

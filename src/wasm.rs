@@ -25,19 +25,23 @@ impl Session {
         Session::default()
     }
 
-    /// Compila el codi. `{"error": ...}` o `{"name", "inputs", "locals", "positions"}`,
-    /// on `positions[k]` és la línia del fitxer de la posició k+1 (numeració dels apunts).
-    pub fn load(&mut self, src: &str) -> String {
+    /// Compila el codi amb `main` com a principal ("" = el darrer). `{"error": ...}` o
+    /// `{"name", "programs", "inputs", "locals", "positions", "header", "text"}`, on
+    /// `positions[k]` és la línia del fitxer i `text[k]` el text expandit de la posició k+1.
+    pub fn load(&mut self, src: &str, main: &str) -> String {
         self.m = None;
         self.prog = None;
-        match crate::load(src) {
+        match crate::load_main(src, main) {
             Err(e) => json!({ "error": e }).to_string(),
-            Ok(p) => {
+            Ok((p, programs)) => {
                 let out = json!({
                     "name": p.name,
+                    "programs": programs,
                     "inputs": p.vectors[..p.n_inputs],
                     "locals": p.vectors[p.n_inputs..],
                     "positions": p.src_lines,
+                    "header": crate::compile::header(&p),
+                    "text": p.text,
                 });
                 self.prog = Some(p);
                 out.to_string()
@@ -130,7 +134,7 @@ mod tests {
     #[test]
     fn session_flow() {
         let mut s = Session::new();
-        let info: Value = serde_json::from_str(&s.load("programa p(a)\nb: vector\n dreta(a)\n escriure(accepta,1)\nfi")).unwrap();
+        let info: Value = serde_json::from_str(&s.load("programa p(a)\nb: vector\n dreta(a)\n escriure(accepta,1)\nfi", "")).unwrap();
         assert_eq!(info["inputs"], json!(["a"]));
         assert_eq!(info["locals"], json!(["b"]));
         assert_eq!(info["positions"], json!([3, 4, 5]));
@@ -141,13 +145,13 @@ mod tests {
         assert_eq!(out["state"]["config"], "(3, 10, 2, λ, 1, 1)");
         let st: Value = serde_json::from_str(&s.undo()).unwrap();
         assert_eq!(st["k"], 1);
-        assert!(s.load("programa").contains("error"));
+        assert!(s.load("programa", "").contains("error"));
     }
 
     #[test]
     fn step_limit() {
         let mut s = Session::new();
-        s.load("programa p(a)\n mentre llegir(a)=# fer\n dreta(a)\n fmentre\nfi");
+        s.load("programa p(a)\n mentre llegir(a)=# fer\n dreta(a)\n fmentre\nfi", "");
         s.set_max_steps(10);
         s.start(vec!["".into()]);
         let out: Value = serde_json::from_str(&s.steps(1000)).unwrap();

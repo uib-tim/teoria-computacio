@@ -131,6 +131,9 @@ reanomenant els vectors interns de `rutina1` si xoquen amb noms del que crida; a
 passen a ser vectors interns del programa expandit. `accepta` és compartida. Recursió → error.
 Si un argument és un terme (`estat_seg(estat, llegir(ent))`, tema 5), crea un vector intern nou
 `_argN` i insereix `escriure(_argN, terme)` abans del bloc inlined.
+Decisió presa: cada crida rep vectors interns nous (`v`, `v_2`, ...), que comencen buits; una
+crida dins un bucle s'expandeix un sol cop i, per tant, reutilitza els seus. Les línies inlined
+conserven la línia de la rutina al fitxer (el ressaltat salta al codi de la rutina).
 
 ### Indeterminisme (tema 3)
 `ramificar S1 amb ... amb Sm framificar`: des de C hi ha `m` successors `(nj, α, i, r)`, `nj` = primera

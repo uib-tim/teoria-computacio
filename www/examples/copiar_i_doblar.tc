@@ -1,0 +1,48 @@
+-- Tema 2. Crides: copia ent a c1 i a c2, i dobla c2
+programa copiar(ent,copia)
+  mentre llegir(ent)/=# fer
+    escriure(copia,llegir(ent))
+    dreta(ent)
+    dreta(copia)
+  fmentre
+  esquerra(ent)
+  esquerra(copia)
+  mentre llegir(ent)/=# fer
+    esquerra(ent)
+    esquerra(copia)
+  fmentre
+  dreta(ent)
+  dreta(copia)
+fi
+
+programa doblar(w)
+v: vector
+  mentre llegir(w)/=# fer
+    escriure(v,llegir(w))
+    dreta(w)
+    dreta(v)
+  fmentre
+  esquerra(v)
+  mentre llegir(v)/=# fer
+    esquerra(v)
+  fmentre
+  dreta(v)
+  mentre llegir(v)/=# fer
+    escriure(w,llegir(v))
+    dreta(w)
+    dreta(v)
+  fmentre
+  esquerra(w)
+  mentre llegir(w)/=# fer
+    esquerra(w)
+  fmentre
+  dreta(w)
+  escriure(accepta,1)
+fi
+
+programa prova(ent)
+c1, c2: vector
+  copiar(ent, c1)
+  copiar(ent, c2)
+  doblar(c2)
+fi

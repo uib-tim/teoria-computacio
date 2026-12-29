@@ -1,0 +1,24 @@
+-- Tema 5. AFD que accepta a* (estat 0 = q0 acceptador, 1 = pou)
+programa estat_seg(estat,sigma)
+1 si llegir(estat) = 0 llavors
+2   si llegir(sigma) = a llavors
+3     escriure(estat, 0)
+4   si_no
+5     escriure(estat, 1)
+6   fsi
+7 si_no
+8   escriure(estat, 1)
+9 fsi
+10 fi
+
+programa rec_finits_estats(ent)
+estat : vector
+1 escriure(estat,0)
+2 mentre llegir(ent) /= # fer
+3   estat_seg(estat, llegir(ent))
+4   dreta(ent)
+5 fmentre
+6 si llegir(estat) = 0 llavors
+7   escriure(accepta,1)
+8 fsi
+9 fi
