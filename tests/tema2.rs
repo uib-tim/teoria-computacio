@@ -131,9 +131,9 @@ fn undo_restores() {
 #[test]
 fn errors_in_catalan_with_line() {
     let e = turing::load("programa p(ent)\n dreta(x)\nfi").unwrap_err();
-    assert_eq!(e, "Línia 2: el vector 'x' no està declarat");
+    assert_eq!(e, "Línia 2: 'x' no està declarat");
     let e = turing::load("programa p(ent)\n si llegir(ent) 1 llavors\n fsi\nfi").unwrap_err();
-    assert!(e.starts_with("Línia 2: s'esperava '=' o '/='"), "{e}");
+    assert!(e.starts_with("Línia 2: s'esperava '=', '/=' o 'dins'"), "{e}");
     let e = turing::load("programa p(ent)\n mentre llegir(ent)=1 fer\nfi").unwrap_err();
     assert!(e.starts_with("Línia 3: s'esperava 'fmentre'"), "{e}");
 }

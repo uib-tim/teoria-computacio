@@ -19,13 +19,19 @@ pub enum Var {
 pub enum Term {
     Sym(String),
     Read(Var),
+    /// `cim(pila)`
+    Top(String),
 }
 
+/// Condicions. `i`, `o`, `no`, `dins` i parèntesis són l'extensió del tema 10.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Cond {
-    pub left: Term,
-    pub negated: bool,
-    pub right: Term,
+pub enum Cond {
+    Cmp { left: Term, negated: bool, right: Term },
+    Empty(String),
+    In(Term, Vec<String>),
+    Not(Box<Cond>),
+    And(Box<Cond>, Box<Cond>),
+    Or(Box<Cond>, Box<Cond>),
 }
 
 #[derive(Debug, Clone)]
@@ -37,6 +43,10 @@ pub enum Stmt {
     While { cond: Cond, body: Vec<Stmt>, line: usize, end_line: usize },
     /// `rutina(v1, ..., vh)`: s'expandeix abans d'executar (vegeu expand.rs).
     Call { name: String, args: Vec<Arg>, line: usize },
+    Push { stack: String, term: Term, line: usize },
+    Pop { stack: String, line: usize },
+    /// `empilar_par(pila, γ1…γn)`: empila γn, …, γ1 (γ1 queda al cim).
+    PushWord { stack: String, word: Vec<String>, line: usize },
 }
 
 #[derive(Debug, Clone)]
@@ -51,6 +61,9 @@ pub struct Program {
     pub name: String,
     pub inputs: Vec<String>,
     pub locals: Vec<String>,
+    /// Variables d'una casella (`x : simbol`).
+    pub symbols: Vec<String>,
+    pub stack: Option<String>,
     pub body: Vec<Stmt>,
     pub end_line: usize,
 }
@@ -142,8 +155,8 @@ impl Parser {
         self.expect(Tok::LParen, "'('")?;
         let inputs = if *self.peek() == Tok::RParen { vec![] } else { self.names()? };
         self.expect(Tok::RParen, "')'")?;
-        // Declaracions `w1, w2: vector`: noms separats per comes seguits de ':'.
-        let mut locals = Vec::new();
+        // Declaracions `w1, w2: vector|simbol|tipus_pila`: noms separats per comes i ':'.
+        let (mut locals, mut symbols, mut stack) = (Vec::new(), Vec::new(), None);
         loop {
             let mut k = 0;
             while matches!(self.peek_at(k), Tok::Ident(_)) && matches!(self.peek_at(k + 1), Tok::Comma) {
@@ -152,13 +165,26 @@ impl Parser {
             if !(matches!(self.peek_at(k), Tok::Ident(_)) && *self.peek_at(k + 1) == Tok::Colon) {
                 break;
             }
-            locals.extend(self.names()?);
+            let line = self.line();
+            let names = self.names()?;
             self.expect(Tok::Colon, "':'")?;
-            self.kw("vector")?;
+            if self.is_kw("vector") {
+                locals.extend(names);
+            } else if self.is_kw("simbol") {
+                symbols.extend(names);
+            } else if self.is_kw("tipus_pila") {
+                if names.len() > 1 || stack.is_some() {
+                    return Err(format!("Línia {line}: només es pot declarar una pila"));
+                }
+                stack = names.into_iter().next();
+            } else {
+                return self.err("'vector', 'simbol' o 'tipus_pila'");
+            }
+            self.pos += 1;
         }
         let body = self.block()?;
         let end_line = self.kw("fi")?;
-        Ok(Program { name, inputs, locals, body, end_line })
+        Ok(Program { name, inputs, locals, symbols, stack, body, end_line })
     }
 
     fn block(&mut self) -> Result<Vec<Stmt>, String> {
@@ -202,6 +228,31 @@ impl Parser {
                 self.expect(Tok::RParen, "')'")?;
                 Stmt::Write { target, term, line }
             }
+            "empilar" => {
+                self.expect(Tok::LParen, "'('")?;
+                let stack = self.name()?;
+                self.expect(Tok::Comma, "','")?;
+                let term = self.term()?;
+                self.expect(Tok::RParen, "')'")?;
+                Stmt::Push { stack, term, line }
+            }
+            "desempilar" => Stmt::Pop { stack: self.paren_name()?, line },
+            "empilar_par" => {
+                self.expect(Tok::LParen, "'('")?;
+                let stack = self.name()?;
+                self.expect(Tok::Comma, "','")?;
+                // La paraula pot quedar partida en diversos tokens (`S]`): s'ajunta i es parteix per caràcters.
+                let mut w = String::new();
+                while let Tok::Ident(t) | Tok::Sym(t) = self.peek().clone() {
+                    w.push_str(&t);
+                    self.pos += 1;
+                }
+                if w.is_empty() {
+                    return self.err("una paraula");
+                }
+                self.expect(Tok::RParen, "')'")?;
+                Stmt::PushWord { stack, word: w.chars().map(String::from).collect(), line }
+            }
             "si" => {
                 let cond = self.cond()?;
                 self.kw("llavors")?;
@@ -244,21 +295,69 @@ impl Parser {
 
     fn arg(&mut self) -> Result<Arg, String> {
         match self.peek() {
-            Tok::Ident(s) if s != "llegir" => Ok(Arg::Vec(self.name()?)),
+            Tok::Ident(s) if s != "llegir" && s != "cim" => Ok(Arg::Vec(self.name()?)),
             _ => Ok(Arg::Term(self.term()?)),
         }
     }
 
+    /// Precedència: `no` > `i` > `o`.
     fn cond(&mut self) -> Result<Cond, String> {
+        let mut c = self.cond_and()?;
+        while self.is_kw("o") {
+            self.pos += 1;
+            c = Cond::Or(Box::new(c), Box::new(self.cond_and()?));
+        }
+        Ok(c)
+    }
+
+    fn cond_and(&mut self) -> Result<Cond, String> {
+        let mut c = self.cond_atom()?;
+        while self.is_kw("i") {
+            self.pos += 1;
+            c = Cond::And(Box::new(c), Box::new(self.cond_atom()?));
+        }
+        Ok(c)
+    }
+
+    fn cond_atom(&mut self) -> Result<Cond, String> {
+        if self.is_kw("no") {
+            self.pos += 1;
+            return Ok(Cond::Not(Box::new(self.cond_atom()?)));
+        }
+        if *self.peek() == Tok::LParen {
+            self.pos += 1;
+            let c = self.cond()?;
+            self.expect(Tok::RParen, "')'")?;
+            return Ok(c);
+        }
+        if self.is_kw("buida") {
+            self.pos += 1;
+            return Ok(Cond::Empty(self.paren_name()?));
+        }
         let left = self.term()?;
+        if self.is_kw("dins") {
+            self.pos += 1;
+            self.expect(Tok::LBrace, "'{'")?;
+            let mut set = Vec::new();
+            while let Tok::Ident(t) | Tok::Sym(t) = self.peek().clone() {
+                set.push(t);
+                self.pos += 1;
+                if *self.peek() != Tok::Comma {
+                    break;
+                }
+                self.pos += 1;
+            }
+            self.expect(Tok::RBrace, "'}'")?;
+            return Ok(Cond::In(left, set));
+        }
         let negated = match self.peek() {
             Tok::Eq => false,
             Tok::Neq => true,
-            _ => return self.err("'=' o '/='"),
+            _ => return self.err("'=', '/=' o 'dins'"),
         };
         self.pos += 1;
         let right = self.term()?;
-        Ok(Cond { left, negated, right })
+        Ok(Cond::Cmp { left, negated, right })
     }
 
     fn term(&mut self) -> Result<Term, String> {
@@ -269,6 +368,10 @@ impl Parser {
                 let v = self.var()?;
                 self.expect(Tok::RParen, "')'")?;
                 Ok(Term::Read(v))
+            }
+            Tok::Ident(s) if s == "cim" => {
+                self.pos += 1;
+                Ok(Term::Top(self.paren_name()?))
             }
             Tok::Ident(s) if KEYWORDS.contains(&s.as_str()) => self.err("un símbol o llegir(...)"),
             // Un identificador en posició de terme és un símbol (p0, S, a...).

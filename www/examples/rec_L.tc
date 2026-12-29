@@ -1,0 +1,79 @@
+-- Tema 10. L = L1 ∩ L2, amb
+--   L1 = { α2β | |α| = |β| }                        (autòmat amb pila)
+--   L2 = { α2β | |α| parell, β amb nombre parell de 0 } (AFD, estat pou p4)
+--   δ      0  1  2
+--   p0    p1 p1 p2
+--   p1    p0 p0 p4
+--   p2    p3 p2 p4      inicial p0, final p2
+--   p3    p2 p3 p4
+--   p4    p4 p4 p4
+programa estat_seg(ent, estat)
+  si llegir(estat) = p0 llavors
+    si llegir(ent) = 0 o llegir(ent) = 1 llavors
+      escriure(estat, p1)
+    si_no
+      si llegir(ent) = 2 llavors
+        escriure(estat, p2)
+      fsi
+    fsi
+  si_no
+    si llegir(estat) = p1 llavors
+      si llegir(ent) = 0 o llegir(ent) = 1 llavors
+        escriure(estat, p0)
+      si_no
+        escriure(estat, p4)
+      fsi
+    si_no
+      si llegir(estat) = p2 llavors
+        si llegir(ent) = 0 llavors
+          escriure(estat, p3)
+        si_no
+          si llegir(ent) = 1 llavors
+            escriure(estat, p2)
+          si_no
+            escriure(estat, p4)
+          fsi
+        fsi
+      si_no
+        si llegir(estat) = p3 llavors
+          si llegir(ent) = 0 llavors
+            escriure(estat, p2)
+          si_no
+            si llegir(ent) = 1 llavors
+              escriure(estat, p3)
+            si_no
+              escriure(estat, p4)
+            fsi
+          fsi
+        fsi
+      fsi
+    fsi
+  fsi
+fi
+
+programa rec_L(ent)
+pila:tipus_pila
+estat:simbol
+1 escriure(estat, p0)
+2 mentre llegir(ent) = 0 o llegir(ent) = 1 fer
+3   empilar(pila, Z)
+4   estat_seg(ent, estat)
+5   dreta(ent)
+6 fmentre
+7 si llegir(ent) = 2 llavors
+8   estat_seg(ent, estat)
+9   dreta(ent)
+10  mentre no buida(pila) i
+      (llegir(ent) = 0 o llegir(ent) = 1) fer
+11    desempilar(pila)
+12    estat_seg(ent, estat)
+13    dreta(ent)
+14  fmentre
+15  si buida(pila) i llegir(ent) = # llavors
+16    escriure(accepta, 1)
+17  fsi
+18 fsi
+19 si llegir(estat) /= p2 llavors
+20   escriure(accepta, 0)
+21 fsi
+22 fi

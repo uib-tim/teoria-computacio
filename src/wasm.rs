@@ -34,11 +34,15 @@ impl Session {
         match crate::load_main(src, main) {
             Err(e) => json!({ "error": e }).to_string(),
             Ok((p, programs)) => {
+                let n_vec = p.vectors.len() - p.n_symbols;
                 let out = json!({
                     "name": p.name,
                     "programs": programs,
                     "inputs": p.vectors[..p.n_inputs],
-                    "locals": p.vectors[p.n_inputs..],
+                    "locals": p.vectors[p.n_inputs..n_vec],
+                    "symbols": p.vectors[n_vec..],
+                    "stack": p.stack,
+                    "warnings": p.warnings,
                     "positions": p.src_lines,
                     "header": crate::compile::header(&p),
                     "text": p.text,
@@ -116,13 +120,14 @@ impl Session {
             .iter()
             .enumerate()
             .map(|(j, t)| {
-                json!({ "name": m.prog.vectors[j], "local": j >= m.prog.n_inputs, "cells": t.cells, "ptr": t.ptr })
+                json!({ "name": m.prog.vectors[j], "local": j >= m.prog.n_inputs, "fixed": t.fixed, "cells": t.cells, "ptr": t.ptr })
             })
             .collect();
         let mut v = row(m.history.len(), &m.config, &m.prog);
         v["status"] = status.into();
         v["accept"] = m.config.r.clone().into();
         v["tapes"] = tapes.into();
+        v["stack"] = json!(m.config.stack);
         v
     }
 }

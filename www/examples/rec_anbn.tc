@@ -1,0 +1,15 @@
+-- Tema 10. Autòmat amb pila que reconeix { a^i b^i | i >= 0 }
+programa rec_anbn(ent)
+pila : tipus_pila
+1 mentre llegir(ent) = a fer
+2   empilar(pila, A)
+3   dreta(ent)
+4 fmentre
+5 mentre llegir(ent) = b i no buida(pila) fer
+6   desempilar(pila)
+7   dreta(ent)
+8 fmentre
+9 si buida(pila) i llegir(ent) = # llavors
+10  escriure(accepta, 1)
+11 fsi
+12 fi

@@ -291,6 +291,10 @@
   .status-pill.rejected { color: var(--orange); border-color: var(--orange); background: #ff6b3515; }
   .status-pill.limit    { color: var(--yellow); border-color: var(--yellow); background: #ffd74015; }
   .help { font-size: .6rem; color: var(--dim); padding: 4px; }
+  .parse-error.warn { color: var(--yellow); background: #ffd74010; border-top-color: #ffd74030; }
+  .tape-cell.top { background: rgba(157,107,255,.15); border-color: var(--violet); color: var(--violet); }
+  .vname.sym { color: var(--yellow); }
+  .vname.stk { color: var(--violet); }
   .view-btn { margin-left: auto; padding: 2px 8px; font-size: .58rem; background: var(--surf3); color: var(--dim); border-color: var(--border); }
   .view-btn.on { color: var(--cyan); border-color: var(--cyan); }
   .expanded { flex: 1; overflow: auto; padding: 10px 0; font-size: .72rem; line-height: 1.65; }
@@ -324,6 +328,7 @@
         <div class="hl-overlay" id="hl-overlay"><div class="hl-bar" id="hl-bar" style="display:none"></div></div>
       </div>
       <div class="parse-error" id="parse-error" style="display:none"></div>
+      <div class="parse-error warn" id="warnings" style="display:none"></div>
     </div>
 
     <div class="panel" style="max-height:210px; flex-shrink:0;">
@@ -363,7 +368,8 @@
 <script type="module">
 import init, { Session } from './pkg/turing.js';
 
-const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor', 'copiar_i_doblar', 'rec_finits_estats'];
+const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor', 'copiar_i_doblar', 'rec_finits_estats',
+  'rec_anbn', 'rec_w2wt', 'recExpressio', 'rec_L'];
 const MAX_ROWS = 1000; // ponytail: només les darreres files al DOM; virtualitzar si cal veure-les totes
 const PILL = { idle: 'INACTIU', running: 'EXECUTANT', accepted: 'ACCEPTA', rejected: 'REBUTJA', error: 'ERROR', limit: 'LÍMIT' };
 
@@ -440,6 +446,9 @@ function reparse() {
   } else {
     err.style.display = 'none';
   }
+  const warn = $('warnings');
+  warn.textContent = (info?.warnings ?? []).map(w => '⚠ ' + w).join('\n');
+  warn.style.display = info?.warnings.length ? '' : 'none';
   const sel = $('main-prog');
   sel.replaceChildren(...(info?.programs ?? []).map(n => new Option('principal: ' + n, n)));
   if (info) sel.value = info.name;
@@ -457,29 +466,56 @@ function renderInputs() {
   area.querySelectorAll('input[data-vec]').forEach(i => old[i.dataset.vec] = i.value);
   area.replaceChildren();
   if (!info) { area.append(el('div', 'help', 'Error en el programa.')); return; }
-  const row = (name, local) => {
+  const row = (name, local, kind = local ? 'intern' : 'entrada', placeholder = 'λ') => {
     const r = el('div', 'input-row');
     const lab = el('label', '', name);
     const inp = el('input');
     inp.type = 'text';
     if (local) {
       lab.style.color = 'var(--violet)';
-      inp.disabled = true; inp.placeholder = 'λ'; inp.style.opacity = '.4';
+      inp.disabled = true; inp.placeholder = placeholder; inp.style.opacity = '.4';
     } else {
       inp.dataset.vec = name; inp.placeholder = 'λ'; inp.value = old[name] ?? '';
       inp.addEventListener('input', resetRun);
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') doStep(); });
     }
-    r.append(lab, inp, el('span', 'vec-type' + (local ? ' local' : ''), local ? 'intern' : 'entrada'));
+    r.append(lab, inp, el('span', 'vec-type' + (local ? ' local' : ''), kind));
     area.append(r);
   };
   info.inputs.forEach(n => row(n, false));
   info.locals.forEach(n => row(n, true));
-  if (!info.inputs.length && !info.locals.length) area.append(el('div', 'help', 'Sense vectors declarats.'));
+  info.symbols.forEach(n => row(n, true, 'simbol', '#'));
+  if (info.stack) row(info.stack, true, 'pila');
+  if (!info.inputs.length) area.append(el('div', 'help', 'Sense vectors d\'entrada.'));
 }
 
 // ── Pintar estat ──────────────────────────────────────────
+function symbolRow(name, value) {
+  const r = el('div', 'tape-row');
+  const lab = el('div', 'tape-label');
+  lab.append(el('span', 'vname sym', name), el('span', 'ptr-info', 'simbol'));
+  const cells = el('div', 'tape-cells');
+  cells.append(el('div', 'tape-cell', value));
+  r.append(lab, cells);
+  return r;
+}
+
+// Pila de baix a dalt; el cim, a la dreta.
+function stackRow(name, items) {
+  const r = el('div', 'tape-row');
+  const lab = el('div', 'tape-label');
+  lab.append(el('span', 'vname stk', name), el('span', 'ptr-info', items.length ? `cim = ${items.at(-1)}` : 'buida'));
+  const cells = el('div', 'tape-cells');
+  if (!items.length) cells.append(el('div', 'tape-gap', 'λ'));
+  const from = Math.max(0, items.length - 80);
+  if (from > 0) cells.append(el('div', 'tape-gap', '…'));
+  items.slice(from).forEach((x, i) => cells.append(el('div', 'tape-cell' + (from + i === items.length - 1 ? ' top' : ''), x)));
+  r.append(lab, cells);
+  return r;
+}
+
 function tapeRow(t) {
+  if (t.fixed) return symbolRow(t.name, t.cells[0] ?? '#');
   const r = el('div', 'tape-row');
   const lab = el('div', 'tape-label');
   lab.append(el('span', 'vname' + (t.local ? ' local' : ''), t.name), el('span', 'ptr-info', `punter = ${t.ptr}`));
@@ -502,13 +538,17 @@ function render() {
   const area = $('tapes-area');
   area.replaceChildren();
   if (state.status === 'idle') {
-    if (info) [...info.inputs.map(n => [n, false]), ...info.locals.map(n => [n, true])]
-      .forEach(([name, local]) => area.append(tapeRow({ name, local, cells: [], ptr: 1 })));
-    else area.append(el('div', 'help', 'Sense estat.'));
+    if (info) {
+      [...info.inputs.map(n => [n, false]), ...info.locals.map(n => [n, true])]
+        .forEach(([name, local]) => area.append(tapeRow({ name, local, cells: [], ptr: 1 })));
+      info.symbols.forEach(n => area.append(symbolRow(n, '#')));
+      if (info.stack) area.append(stackRow(info.stack, []));
+    } else area.append(el('div', 'help', 'Sense estat.'));
     $('accept-val').textContent = '0';
     $('step-counter').textContent = '';
   } else {
     state.tapes.forEach(t => area.append(tapeRow(t)));
+    if (state.stack) area.append(stackRow(info.stack, state.stack));
     $('accept-val').textContent = state.accept;
     $('step-counter').textContent = `pas ${state.k}`;
   }

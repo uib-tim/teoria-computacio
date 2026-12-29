@@ -88,7 +88,9 @@ Cond    → Term = Term | Term /= Term | buida(pila) | Term dins {s1,...,sn}
 Term    → símbol | llegir(v) | llegir(accepta) | cim(pila)
 ```
 Les condicions compostes (`i`, `o`, `no`, `dins`) els apunts les introdueixen per als
-autòmats amb pila; accepta-les a tot arreu.
+autòmats amb pila; accepta-les a tot arreu. `i`/`o` s'avaluen **en curtcircuit** d'esquerra a
+dreta: `rec_w2wt` (tema 10) fa `mentre no buida(pila) i cim(pila) = llegir(ent)`, que sense
+curtcircuit donaria error cada cop que la pila es buida.
 
 ### Numeració de línies
 Com als apunts: es numera, consecutivament des d'1, cada línia encapçalada per una
@@ -130,7 +132,9 @@ pel bloc principal de `rutina1`, canviant els paràmetres `x1..xh` per `v1..vh` 
 reanomenant els vectors interns de `rutina1` si xoquen amb noms del que crida; aquests interns
 passen a ser vectors interns del programa expandit. `accepta` és compartida. Recursió → error.
 Si un argument és un terme (`estat_seg(estat, llegir(ent))`, tema 5), crea un vector intern nou
-`_argN` i insereix `escriure(_argN, terme)` abans del bloc inlined.
+`_argN` i insereix `escriure(_argN, terme)` abans del bloc inlined. (Implementat: `_arg` és una
+variable `simbol`, no un vector, perquè no compti com a vector intern d'un autòmat amb pila.)
+Si la rutina declara una pila, és la pila (única) del programa que la crida.
 Decisió presa: cada crida rep vectors interns nous (`v`, `v_2`, ...), que comencen buits; una
 crida dins un bucle s'expandeix un sol cop i, per tant, reutilitza els seus. Les línies inlined
 conserven la línia de la rutina al fitxer (el ressaltat salta al codi de la rutina).

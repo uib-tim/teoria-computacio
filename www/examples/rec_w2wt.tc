@@ -1,0 +1,21 @@
+-- Tema 10. Reconeix { w 2 w^t | w en {0,1}* }
+programa rec_w2wt(ent)
+pila:tipus_pila
+1 escriure(accepta, 1)
+2 mentre llegir(ent) /= 2 i llegir(ent) /= # fer
+3   empilar(pila, llegir(ent))
+4   dreta(ent)
+5 fmentre
+6 si llegir(ent) = 2 llavors
+7   dreta(ent)
+8 si_no
+9   escriure(accepta, 0)
+10 fsi
+11 mentre no buida(pila) i cim(pila) = llegir(ent) fer
+12   desempilar(pila)
+13   dreta(ent)
+14 fmentre
+15 si no buida(pila) o llegir(ent) /= # llavors
+16   escriure(accepta, 0)
+17 fsi
+18 fi

@@ -45,7 +45,7 @@ fn expanded_listing_numbers_like_slides() {
     assert_eq!(c.text, expected);
     // Les línies inlined apunten al codi de la rutina dins el fitxer (per ressaltar-lo).
     assert_eq!(c.src_lines[4], 4);
-    assert_eq!(turing::compile::header(&c), ["programa rec_finits_estats(ent)", "estat, _arg: vector"]);
+    assert_eq!(turing::compile::header(&c), ["programa rec_finits_estats(ent)", "estat: vector", "_arg: simbol"]);
 }
 
 #[test]
@@ -84,6 +84,6 @@ fn call_errors() {
     assert!(err("programa q(a)\n p(a)\nfi\nprograma p(a)\n q(a)\nfi").contains("crida recursiva a 'p'"));
     assert!(err("programa q(a, b)\nfi\nprograma p(a)\n q(a)\nfi").contains("'q' té 2 vectors d'entrada, però se n'hi passen 1"));
     assert!(err("programa q(a, b)\nfi\nprograma p(a)\n q(a, a)\nfi").contains("es passa dues vegades"));
-    assert!(err("programa q(a)\nfi\nprograma p(a)\n q(z)\nfi").contains("Línia 4: el vector 'z' no està declarat"));
+    assert!(err("programa q(a)\nfi\nprograma p(a)\n q(z)\nfi").contains("Línia 4: 'z' no està declarat"));
     assert!(err("programa p(a)\nfi\nprograma p(a)\nfi").contains("dos programes amb el nom 'p'"));
 }
