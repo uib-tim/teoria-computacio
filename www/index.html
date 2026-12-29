@@ -295,6 +295,15 @@
   .tape-cell.top { background: rgba(157,107,255,.15); border-color: var(--violet); color: var(--violet); }
   .vname.sym { color: var(--yellow); }
   .vname.stk { color: var(--violet); }
+  .right-col { grid-template-rows: auto auto 1fr; }
+  .tree-area { overflow: auto; padding: 6px 10px; font-size: .6rem; line-height: 1.7; }
+  .tree-row { white-space: pre; cursor: pointer; padding: 0 6px; border-radius: 2px; }
+  .tree-row:hover { background: var(--surf2); }
+  .tree-row.sel { background: rgba(0,229,255,.12); }
+  .tree-row .d { color: var(--dim); }
+  .k-live { color: var(--cyan); } .k-accepted { color: var(--green); } .k-rejected { color: var(--orange); }
+  .k-error { color: var(--red); } .k-cycle { color: var(--yellow); } .k-merge { color: var(--dim); } .k-branch { color: var(--violet); }
+  .status-pill.loop { color: var(--yellow); border-color: var(--yellow); background: #ffd74015; }
   .view-btn { margin-left: auto; padding: 2px 8px; font-size: .58rem; background: var(--surf3); color: var(--dim); border-color: var(--border); }
   .view-btn.on { color: var(--cyan); border-color: var(--cyan); }
   .expanded { flex: 1; overflow: auto; padding: 10px 0; font-size: .72rem; line-height: 1.65; }
@@ -347,8 +356,13 @@
       </div>
     </div>
 
+    <div class="panel" id="tree-panel" style="max-height:230px; display:none">
+      <div class="panel-hdr"><span class="dot orange"></span>Fils d'execució <span id="tree-info"></span></div>
+      <div class="tree-area" id="tree-area"></div>
+    </div>
+
     <div class="panel">
-      <div class="panel-hdr"><span class="dot green"></span>Derivació</div>
+      <div class="panel-hdr"><span class="dot green"></span>Derivació <span id="deriv-info"></span></div>
       <div class="deriv-area" id="deriv-area"></div>
     </div>
   </div>
@@ -361,7 +375,7 @@
   <button class="btn-undo"  id="btn-undo">Desfer</button>
   <button class="btn-reset" id="btn-reset">Reiniciar</button>
   <div class="speed-wrap">vel <input type="range" id="speed" min="1" max="10" value="5"> <span id="speed-val">5</span></div>
-  <div class="limit-wrap">límit de passos <input type="number" id="limit" min="1" value="100000"></div>
+  <div class="limit-wrap" title="En un programa indeterminista, límit de nodes de l'arbre">límit de passos <input type="number" id="limit" min="1" value="100000"></div>
   <span class="step-counter" id="step-counter"></span>
 </footer>
 
@@ -369,9 +383,11 @@
 import init, { Session } from './pkg/turing.js';
 
 const EXAMPLES = ['zeroperun', 'perdos', 'doblar', 'copiar', 'successor', 'copiar_i_doblar', 'rec_finits_estats',
-  'rec_anbn', 'rec_w2wt', 'recExpressio', 'rec_L'];
+  'generar_paraula', 'rec_unio', 'rec_anbn', 'rec_w2wt', 'recExpressio', 'rec_L'];
 const MAX_ROWS = 1000; // ponytail: només les darreres files al DOM; virtualitzar si cal veure-les totes
-const PILL = { idle: 'INACTIU', running: 'EXECUTANT', accepted: 'ACCEPTA', rejected: 'REBUTJA', error: 'ERROR', limit: 'LÍMIT' };
+const PILL = { idle: 'INACTIU', running: 'EXECUTANT', accepted: 'ACCEPTA', rejected: 'REBUTJA', error: 'ERROR', limit: 'LÍMIT', loop: 'NO S\'ATURA' };
+const KIND = { live: ['●', 'viu'], branch: ['◆', 'ramifica'], accepted: ['✔', 'accepta'], rejected: ['✘', 'rebutja'], error: ['⚠', 'error'],
+  cycle: ['↻', 'bucle: la configuració ja és al seu camí'], merge: ['⇢', 'configuració repetida d\'un altre fil'] };
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => {
@@ -552,6 +568,9 @@ function render() {
     $('accept-val').textContent = state.accept;
     $('step-counter').textContent = `pas ${state.k}`;
   }
+  $('tree-panel').style.display = info?.nondet ? '' : 'none';
+  if (state.tree) renderTree();
+  else if (state.status === 'idle') { $('tree-area').replaceChildren(); $('tree-info').textContent = ''; }
   const pill = $('status-pill');
   pill.textContent = PILL[state.status];
   pill.className = 'status-pill ' + ({ idle: '', running: 'running', accepted: 'halted' }[state.status] ?? state.status);
@@ -581,7 +600,37 @@ function addRows(rows) {
   area.lastChild?.scrollIntoView({ block: 'nearest' });
 }
 
+// Esquema de l'arbre: cada fila és un punt de ramificació o una fulla (les cadenes d'un sol
+// fill s'hi resumeixen); clicar-hi mostra aquell fil.
+function renderTree() {
+  const t = state.tree;
+  const area = $('tree-area');
+  const indent = {};
+  area.replaceChildren();
+  for (const r of t.outline.rows) {
+    indent[r.id] = r.parent === null ? 0 : (indent[r.parent] ?? 0) + 1;
+    const [mark, title] = KIND[r.kind];
+    const row = el('div', 'tree-row' + (r.id === t.selected ? ' sel' : ''));
+    row.title = title;
+    row.append(el('span', 'd', '  '.repeat(indent[r.id])), el('span', 'k-' + r.kind, mark + ' '),
+      el('span', 'd', `pas ${r.depth}  `), el('span', '', r.config));
+    row.onclick = () => { state = JSON.parse(s.select(r.id)); treeDeriv(); render(); };
+    area.append(row);
+  }
+  if (t.outline.hidden) area.append(el('div', 'help', `… i ${t.outline.hidden} fils més`));
+  $('tree-info').textContent = `· nivell ${state.k} · ${t.nodes} nodes`;
+  area.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+}
+
+// En un arbre, la derivació és el camí des de l'arrel fins al fil triat.
+function treeDeriv() {
+  $('deriv-area').replaceChildren();
+  addRows(state.tree.path);
+  $('deriv-info').textContent = `· fil ${state.tree.selected} (${KIND[state.tree.selected_kind][1]})`;
+}
+
 function emptyDeriv() {
+  $('deriv-info').textContent = '';
   $('deriv-area').replaceChildren(el('div', 'deriv-empty', 'Prem Pas o Executar per començar.'));
 }
 
@@ -599,7 +648,7 @@ function ensureStarted() {
   $('parse-error').style.display = 'none';
   state = JSON.parse(s.state());
   $('deriv-area').replaceChildren();
-  addRows([state]);
+  if (state.tree) treeDeriv(); else addRows([state]);
   return true;
 }
 
@@ -607,7 +656,7 @@ function doSteps(k) {
   if (!info || !ensureStarted()) return;
   const out = JSON.parse(s.steps(k));
   state = out.state;
-  addRows(out.rows);
+  if (state.tree) treeDeriv(); else addRows(out.rows);
   render();
 }
 
@@ -615,7 +664,7 @@ function doStep() { doSteps(1); }
 
 function tick() {
   const spd = parseInt($('speed').value);
-  doSteps(spd === 10 ? 2000 : 1);
+  doSteps(spd === 10 ? (state.tree ? 20 : 2000) : 1);
   if (state.status === 'running') timer = setTimeout(tick, spd === 10 ? 0 : Math.round(1000 / spd));
   else pause();
 }
@@ -637,9 +686,12 @@ function pause() {
 function undo() {
   pause();
   state = JSON.parse(s.undo());
-  const area = $('deriv-area');
-  area.querySelector(`[data-k="${state.k + 1}"]`)?.remove();
-  area.lastChild?.classList.add('current');
+  if (state.tree) treeDeriv();
+  else {
+    const area = $('deriv-area');
+    area.querySelector(`[data-k="${state.k + 1}"]`)?.remove();
+    area.lastChild?.classList.add('current');
+  }
   render();
 }
 

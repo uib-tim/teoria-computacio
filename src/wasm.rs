@@ -2,6 +2,7 @@
 
 use crate::compile::Compiled;
 use crate::machine::{Config, Machine, Status};
+use crate::nondet::{Kind, Tree, TreeStatus};
 use serde_json::{json, Value};
 use wasm_bindgen::prelude::*;
 
@@ -9,14 +10,21 @@ use wasm_bindgen::prelude::*;
 pub struct Session {
     prog: Option<Compiled>,
     m: Option<Machine>,
+    /// Programes amb `ramificar`: arbre de fils (tema 3).
+    t: Option<Tree>,
+    selected: usize,
     max_steps: usize,
 }
 
 impl Default for Session {
     fn default() -> Self {
-        Session { prog: None, m: None, max_steps: 100_000 }
+        Session { prog: None, m: None, t: None, selected: 0, max_steps: 100_000 }
     }
 }
+
+/// Files de l'esquema de l'arbre que s'envien a la pàgina.
+const MAX_OUTLINE: usize = 300;
+const MAX_PATH: usize = 1000;
 
 #[wasm_bindgen]
 impl Session {
@@ -26,10 +34,11 @@ impl Session {
     }
 
     /// Compila el codi amb `main` com a principal ("" = el darrer). `{"error": ...}` o
-    /// `{"name", "programs", "inputs", "locals", "positions", "header", "text"}`, on
-    /// `positions[k]` és la línia del fitxer i `text[k]` el text expandit de la posició k+1.
+    /// `{"name", "programs", "inputs", "locals", "symbols", "stack", "warnings", "positions",
+    /// "header", "text", "nondet"}`, on `positions[k]` és la línia del fitxer i `text[k]` el
+    /// text expandit de la posició k+1.
     pub fn load(&mut self, src: &str, main: &str) -> String {
-        self.m = None;
+        self.reset();
         self.prog = None;
         match crate::load_main(src, main) {
             Err(e) => json!({ "error": e }).to_string(),
@@ -46,6 +55,7 @@ impl Session {
                     "positions": p.src_lines,
                     "header": crate::compile::header(&p),
                     "text": p.text,
+                    "nondet": p.is_nondeterministic(),
                 });
                 self.prog = Some(p);
                 out.to_string()
@@ -53,6 +63,7 @@ impl Session {
         }
     }
 
+    /// Límit de passos (determinista) o de nodes de l'arbre (indeterminista).
     pub fn set_max_steps(&mut self, n: usize) {
         self.max_steps = n;
     }
@@ -61,16 +72,17 @@ impl Session {
     pub fn start(&mut self, inputs: Vec<String>) -> String {
         let Some(p) = &self.prog else { return "No hi ha cap programa carregat".into() };
         let ins: Vec<&str> = inputs.iter().map(|s| s.trim()).collect();
-        match Machine::new(p.clone(), &ins) {
-            Ok(m) => {
-                self.m = Some(m);
-                String::new()
-            }
-            Err(e) => e,
-        }
+        let r = if p.is_nondeterministic() {
+            Tree::new(p.clone(), &ins).map(|t| self.t = Some(t))
+        } else {
+            Machine::new(p.clone(), &ins).map(|m| self.m = Some(m))
+        };
+        self.selected = 0;
+        r.err().unwrap_or_default()
     }
 
-    /// Fa fins a `k` passos. `{"rows": [configuracions noves], "state": ...}`.
+    /// Fa fins a `k` passos (en un arbre, `k` nivells). `{"rows": [configuracions noves], "state"}`;
+    /// en un arbre `rows` és buit i la derivació del fil triat va a `state.tree.path`.
     pub fn steps(&mut self, k: usize) -> String {
         let mut rows = Vec::new();
         if let Some(m) = &mut self.m {
@@ -81,6 +93,14 @@ impl Session {
                 rows.push(row(m.history.len(), &m.config, &m.prog));
             }
         }
+        if let Some(t) = &mut self.t {
+            for _ in 0..k {
+                if t.nodes.len() >= self.max_steps || !t.step() {
+                    break;
+                }
+            }
+            self.selected = default_selection(t);
+        }
         json!({ "rows": rows, "state": self.state_value() }).to_string()
     }
 
@@ -88,11 +108,24 @@ impl Session {
         if let Some(m) = &mut self.m {
             m.undo();
         }
+        if let Some(t) = &mut self.t {
+            t.undo();
+            self.selected = default_selection(t);
+        }
+        self.state()
+    }
+
+    /// Tria el fil (node de l'arbre) que es mostra.
+    pub fn select(&mut self, id: usize) -> String {
+        if self.t.as_ref().is_some_and(|t| id < t.nodes.len()) {
+            self.selected = id;
+        }
         self.state()
     }
 
     pub fn reset(&mut self) {
         self.m = None;
+        self.t = None;
     }
 
     pub fn state(&self) -> String {
@@ -104,30 +137,97 @@ fn row(k: usize, c: &Config, p: &Compiled) -> Value {
     json!({ "k": k, "config": c.to_string(), "n": c.n, "src_line": p.src_lines[c.n - 1] })
 }
 
+/// El fil acceptador, si n'hi ha; si no, el primer fil viu; si no, el darrer node.
+fn default_selection(t: &Tree) -> usize {
+    t.accepted()
+        .or_else(|| t.nodes.iter().position(|n| n.kind == Kind::Live))
+        .unwrap_or(t.nodes.len() - 1)
+}
+
+fn kind_str(k: Kind) -> &'static str {
+    match k {
+        Kind::Live => "live",
+        Kind::Expanded => "branch",
+        Kind::Halted(Status::Accepted) => "accepted",
+        Kind::Halted(Status::Error) => "error",
+        Kind::Halted(_) => "rejected",
+        Kind::Repeated { cycle: true } => "cycle",
+        Kind::Repeated { cycle: false } => "merge",
+    }
+}
+
+/// Configuració concreta a pintar: cintes, pila, accepta i la fila de derivació.
+fn config_value(k: usize, c: &Config, p: &Compiled) -> Value {
+    let tapes: Vec<Value> = c
+        .tapes
+        .iter()
+        .enumerate()
+        .map(|(j, t)| json!({ "name": p.vectors[j], "local": j >= p.n_inputs, "fixed": t.fixed, "cells": t.cells, "ptr": t.ptr }))
+        .collect();
+    let mut v = row(k, c, p);
+    v["accept"] = c.r.clone().into();
+    v["tapes"] = tapes.into();
+    v["stack"] = json!(c.stack);
+    v
+}
+
+/// Esquema de l'arbre: només l'arrel, els punts de ramificació i les fulles; les cadenes
+/// d'un sol fill es mostren com una fila (la del seu darrer node).
+fn outline(t: &Tree) -> Value {
+    let visible = |i: usize| i == 0 || t.nodes[i].children.len() != 1;
+    let rows: Vec<Value> = (0..t.nodes.len())
+        .filter(|&i| visible(i))
+        .take(MAX_OUTLINE)
+        .map(|i| {
+            let n = &t.nodes[i];
+            let mut parent = n.parent;
+            while let Some(p) = parent.filter(|&p| !visible(p)) {
+                parent = t.nodes[p].parent;
+            }
+            json!({ "id": i, "parent": parent, "depth": n.depth, "config": n.config.to_string(), "kind": kind_str(n.kind) })
+        })
+        .collect();
+    let total = (0..t.nodes.len()).filter(|&i| visible(i)).count();
+    json!({ "rows": rows, "hidden": total - rows.len() })
+}
+
 impl Session {
     fn state_value(&self) -> Value {
+        if let Some(t) = &self.t {
+            let node = &t.nodes[self.selected];
+            let mut v = config_value(node.depth, &node.config, &t.prog);
+            v["status"] = match t.status() {
+                TreeStatus::Running if t.nodes.len() >= self.max_steps => "limit",
+                TreeStatus::Running => "running",
+                TreeStatus::Accepted => "accepted",
+                TreeStatus::Rejected => "rejected",
+                TreeStatus::Error => "error",
+                TreeStatus::Loop => "loop",
+            }
+            .into();
+            let path = t.path(self.selected);
+            let from = path.len().saturating_sub(MAX_PATH);
+            let path: Vec<Value> = path[from..].iter().map(|&i| row(t.nodes[i].depth, &t.nodes[i].config, &t.prog)).collect();
+            v["k"] = t.level().into();
+            v["tree"] = json!({
+                "selected": self.selected,
+                "selected_kind": kind_str(node.kind),
+                "nodes": t.nodes.len(),
+                "outline": outline(t),
+                "path": path,
+            });
+            return v;
+        }
         let Some(m) = &self.m else { return json!({ "status": "idle" }) };
-        let status = match m.status() {
+        let mut v = config_value(m.history.len(), &m.config, &m.prog);
+        v["status"] = match m.status() {
             Status::Running if m.history.len() >= self.max_steps => "limit",
             Status::Running => "running",
             Status::Accepted => "accepted",
             Status::Rejected => "rejected",
             Status::Error => "error",
-        };
-        let tapes: Vec<Value> = m
-            .config
-            .tapes
-            .iter()
-            .enumerate()
-            .map(|(j, t)| {
-                json!({ "name": m.prog.vectors[j], "local": j >= m.prog.n_inputs, "fixed": t.fixed, "cells": t.cells, "ptr": t.ptr })
-            })
-            .collect();
-        let mut v = row(m.history.len(), &m.config, &m.prog);
-        v["status"] = status.into();
-        v["accept"] = m.config.r.clone().into();
-        v["tapes"] = tapes.into();
-        v["stack"] = json!(m.config.stack);
+        }
+        .into();
         v
     }
 }
@@ -162,5 +262,26 @@ mod tests {
         let out: Value = serde_json::from_str(&s.steps(1000)).unwrap();
         assert_eq!(out["rows"].as_array().unwrap().len(), 10);
         assert_eq!(out["state"]["status"], "limit");
+    }
+
+    #[test]
+    fn tree_session() {
+        let mut s = Session::new();
+        let info: Value = serde_json::from_str(&s.load("programa p(ent)\n ramificar\n dreta(ent)\n amb\n escriure(accepta,1)\n framificar\nfi", "")).unwrap();
+        assert_eq!(info["nondet"], true);
+        assert_eq!(s.start(vec!["".into()]), "");
+        let out: Value = serde_json::from_str(&s.steps(10)).unwrap();
+        let st = &out["state"];
+        assert_eq!(st["status"], "accepted");
+        assert_eq!(st["tree"]["selected_kind"], "accepted");
+        assert_eq!(st["config"], "(6, λ, 1, 1)");
+        let path: Vec<&str> = st["tree"]["path"].as_array().unwrap().iter().map(|r| r["config"].as_str().unwrap()).collect();
+        assert_eq!(path, ["(1, λ, 1, 0)", "(4, λ, 1, 0)", "(5, λ, 1, 1)", "(6, λ, 1, 1)"]);
+        // Esquema: arrel (ramifica) + dues fulles.
+        let rows = st["tree"]["outline"]["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 3);
+        assert!(rows[1..].iter().all(|r| r["parent"] == 0));
+        let st: Value = serde_json::from_str(&s.select(0)).unwrap();
+        assert_eq!(st["config"], "(1, λ, 1, 0)");
     }
 }

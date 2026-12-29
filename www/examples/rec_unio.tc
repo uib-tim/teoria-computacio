@@ -1,0 +1,29 @@
+-- Tema 3. Unió de dos llenguatges semidecidibles amb ramificar.
+-- recL1 accepta 1*, però si troba un 0 no s'atura mai; recL2 accepta les paraules que
+-- comencen per 0. Fer recL1 i després recL2 (rec_unio_feble) no acceptaria 01;
+-- amb ramificar els dos fils avancen alhora i 01 s'accepta.
+programa recL1(ent)
+  mentre llegir(ent) = 1 fer
+    dreta(ent)
+  fmentre
+  si llegir(ent) = # llavors
+    escriure(accepta, 1)
+  si_no
+    mentre llegir(ent) /= # fer
+    fmentre
+  fsi
+fi
+
+programa recL2(ent)
+  si llegir(ent) = 0 llavors
+    escriure(accepta, 1)
+  fsi
+fi
+
+programa rec_unio(ent)
+  ramificar
+    recL1(ent)
+  amb
+    recL2(ent)
+  framificar
+fi

@@ -145,6 +145,13 @@ línia de `Sj` (o el `framificar` si `Sj` és buit). `amb` → salta al `framifi
 - Execució en amplada (BFS) de tots els fils; s'accepta si **algun** fil arriba a `(nF, …, 1)`.
 - UI: arbre de derivació (cada node una configuració), clic a un fil per veure'n les cintes;
   límits de fils i de profunditat configurables. El mode pas a pas avança un nivell de l'arbre.
+- Implementat (`src/nondet.rs`): una configuració que ja és a l'arbre no s'expandeix de nou.
+  Si ja apareix al seu propi camí és un **cicle** (↻, aquell fil no s'atura); si ve d'un altre
+  fil és una **fusió** (⇢) i acaba igual que l'original. Sense fils vius ni acceptació: «no
+  s'atura» si hi ha algun cicle; si no, «rebutja» (o «error» si tots els fils han fallat).
+  El límit de passos de la UI és, en aquest mode, el límit de nodes de l'arbre.
+- L'esquema de l'arbre a la UI només mostra l'arrel, els punts de ramificació i les fulles
+  (les cadenes d'un sol fill s'hi resumeixen); com a molt 300 files.
 
 ### Números (tema 2)
 `<n>` = binari de `n` amb el bit menys significatiu primer (`<54> = 011011`, `<0> = λ`).

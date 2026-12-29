@@ -2,6 +2,7 @@ pub mod compile;
 pub mod expand;
 pub mod lexer;
 pub mod machine;
+pub mod nondet;
 pub mod parser;
 pub mod wasm;
 

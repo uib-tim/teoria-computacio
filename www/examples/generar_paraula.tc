@@ -1,0 +1,16 @@
+-- Tema 3. Genera totes les paraules de {0,1}*: cada fil n'escriu una a y
+programa generar_paraula(y)
+continui:vector
+1 escriure(continui,1)
+2 mentre llegir(continui) = 1 fer
+3   ramificar
+4     escriure(continui,0)
+5   amb
+6     escriure(y,0)
+7     dreta(y)
+8   amb
+9     escriure(y,1)
+10    dreta(y)
+11  framificar
+12 fmentre
+13 fi
