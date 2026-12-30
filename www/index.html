@@ -681,7 +681,11 @@ function doSteps(k) {
   render();
 }
 
-function doStep() { doSteps(1); }
+// El primer Pas només mostra la configuració inicial (línia 1), sense avançar.
+function doStep() {
+  if (info && state.status === 'idle') { if (ensureStarted()) render(); return; }
+  doSteps(1);
+}
 
 function tick() {
   const spd = parseInt($('speed').value);
