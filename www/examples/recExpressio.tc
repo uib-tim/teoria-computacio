@@ -2,54 +2,54 @@
 --   S -> FG    G -> *S | λ    F -> [S] | 0 | 1
 programa recExpressio(ent)
 pila:tipus_pila
-1 escriure(accepta, 1)
-2 empilar(pila,S)
-3 mentre no buida(pila) i llegir(accepta) = 1 fer
-4   si cim(pila) = S llavors
-5     desempilar(pila)
-6     empilar_par(pila, FG)
-7   si_no
-8     si cim(pila) = G llavors
-9       desempilar(pila)
-10      si llegir(ent) = * llavors
-11        empilar_par(pila, S)
-12        dreta(ent)
-13      si_no
-14        si llegir(ent) /= ] i llegir(ent) /= # llavors
-15          escriure(accepta, 0)
-16        fsi
-17      fsi
-18    si_no
-19      si cim(pila) = F llavors
-20        desempilar(pila)
-21        si llegir(ent) = [ llavors
-22          empilar_par(pila, S])
-23          dreta(ent)
-24        si_no
-25          si llegir(ent) = 0 llavors
-26            dreta(ent)
-27          si_no
-28            si llegir(ent) = 1 llavors
-29              dreta(ent)
-30            si_no
-31              escriure(accepta, 0)
-32            fsi
-33          fsi
-34        fsi
-35      si_no
-36        si cim(pila) = ] llavors
-37          si cim(pila) = llegir(ent) llavors
-38            desempilar(pila)
-39            dreta(ent)
-40          si_no
-41            escriure(accepta, 0)
-42          fsi
-43        fsi
-44      fsi
-45    fsi
-46  fsi
-47 fmentre
-48 si llegir(ent) /= # llavors
-49   escriure(accepta, 0)
-50 fsi
-51 fi
+escriure(accepta, 1)
+empilar(pila,S)
+mentre no buida(pila) i llegir(accepta) = 1 fer
+  si cim(pila) = S llavors
+    desempilar(pila)
+    empilar_par(pila, FG)
+  si_no
+    si cim(pila) = G llavors
+      desempilar(pila)
+     si llegir(ent) = * llavors
+       empilar_par(pila, S)
+       dreta(ent)
+     si_no
+       si llegir(ent) /= ] i llegir(ent) /= # llavors
+         escriure(accepta, 0)
+       fsi
+     fsi
+   si_no
+     si cim(pila) = F llavors
+       desempilar(pila)
+       si llegir(ent) = [ llavors
+         empilar_par(pila, S])
+         dreta(ent)
+       si_no
+         si llegir(ent) = 0 llavors
+           dreta(ent)
+         si_no
+           si llegir(ent) = 1 llavors
+             dreta(ent)
+           si_no
+             escriure(accepta, 0)
+           fsi
+         fsi
+       fsi
+     si_no
+       si cim(pila) = ] llavors
+         si cim(pila) = llegir(ent) llavors
+           desempilar(pila)
+           dreta(ent)
+         si_no
+           escriure(accepta, 0)
+         fsi
+       fsi
+     fsi
+   fsi
+ fsi
+fmentre
+si llegir(ent) /= # llavors
+  escriure(accepta, 0)
+fsi
+fi

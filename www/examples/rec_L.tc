@@ -54,26 +54,26 @@ fi
 programa rec_L(ent)
 pila:tipus_pila
 estat:simbol
-1 escriure(estat, p0)
-2 mentre llegir(ent) = 0 o llegir(ent) = 1 fer
-3   empilar(pila, Z)
-4   estat_seg(ent, estat)
-5   dreta(ent)
-6 fmentre
-7 si llegir(ent) = 2 llavors
-8   estat_seg(ent, estat)
-9   dreta(ent)
-10  mentre no buida(pila) i
+escriure(estat, p0)
+mentre llegir(ent) = 0 o llegir(ent) = 1 fer
+  empilar(pila, Z)
+  estat_seg(ent, estat)
+  dreta(ent)
+fmentre
+si llegir(ent) = 2 llavors
+  estat_seg(ent, estat)
+  dreta(ent)
+ mentre no buida(pila) i
       (llegir(ent) = 0 o llegir(ent) = 1) fer
-11    desempilar(pila)
-12    estat_seg(ent, estat)
-13    dreta(ent)
-14  fmentre
-15  si buida(pila) i llegir(ent) = # llavors
-16    escriure(accepta, 1)
-17  fsi
-18 fsi
-19 si llegir(estat) /= p2 llavors
-20   escriure(accepta, 0)
-21 fsi
-22 fi
+   desempilar(pila)
+   estat_seg(ent, estat)
+   dreta(ent)
+ fmentre
+ si buida(pila) i llegir(ent) = # llavors
+   escriure(accepta, 1)
+ fsi
+fsi
+si llegir(estat) /= p2 llavors
+  escriure(accepta, 0)
+fsi
+fi
